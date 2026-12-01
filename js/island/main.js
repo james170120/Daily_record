@@ -1057,6 +1057,8 @@ function galleryState() {
     decorUnlocked: ctx.decorUnlocked || new Set(),
     waterDays: ctx.waterDays || 0,
     totalDays: totalRecordDays(),
+    streak: streakDays(),
+    todayDone: !!counts[today],
     recent: recentGains(),
     getThumb,
     islandName: (id) => world.byId[id] ? `${world.byId[id].cfg.icon} ${world.byId[id].cfg.name}` : id

@@ -36,13 +36,22 @@ export const GALLERY_TABS = [
   {
     id: 'pets', label: '🐾 寵物',
     items: (s) => [
-      ['小柴犬', '🐕', 'shiba', 'shiba', '連續紀錄 7 天'],
-      ['德國牧羊犬', '🐕', 'gs', 'shepherd', '連續紀錄 30 天'],
-      ['東藍鴝（青鳥）', '🐦', 'bluebird', 'bluebird', '連續紀錄 60 天'],
-      ['綠繡眼', '🐦', 'greenbird', 'greenbird', '一天內 11 種項目全部都有紀錄']
-    ].map(([name, emoji, key, model, lockText]) => {
+      ['小柴犬', '🐕', 'shiba', 'shiba', '連續紀錄 7 天', 7],
+      ['德國牧羊犬', '🐕', 'gs', 'shepherd', '連續紀錄 30 天', 30],
+      ['東藍鴝（青鳥）', '🐦', 'bluebird', 'bluebird', '連續紀錄 60 天', 60],
+      ['綠繡眼', '🐦', 'greenbird', 'greenbird', '一天內 11 種項目全部都有紀錄', 0]
+    ].map(([name, emoji, key, model, lockText, goal]) => {
       const p = (typeof PET_INFO !== 'undefined') ? PET_INFO.find(x => x.name === name) : null;
-      return { name, emoji, thumbKey: 'pet:' + model, unlocked: !!s.petUnlocks[key], desc: p?.desc || '', tip: p?.tip || '', lockText };
+      const unlocked = !!s.petUnlocks[key];
+      // 連續紀錄的寵物：顯示目前連續幾天、還差幾天
+      const left = Math.max(0, goal - (s.streak || 0));
+      const progress = goal && !s.demo && !unlocked;
+      if (progress) {
+        lockText += `\n目前已經連續 ${s.streak || 0} 天，再 ${left} 天 🔥` +
+          (s.todayDone ? '' : '\n（今天記一筆，連續天數就會接下去喔）');
+      }
+      return { name, emoji, thumbKey: 'pet:' + model, unlocked, desc: p?.desc || '', tip: p?.tip || '', lockText,
+        sub: progress ? `還差 ${left} 天` : '' };
     })
   },
   {
