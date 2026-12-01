@@ -10,11 +10,11 @@
             return r.id != null ? `id:${r.id}` : `${date}|${r.time}|${r.type}|${r.content}`;
         }
 
-        // 抽一朵花：95% 從已解鎖的花挑、5% 解鎖一朵新花
+        // 抽一朵花：90% 從已解鎖的花挑、10% 解鎖一朵新花
         function drawRandomFlower() {
             const unlocked = JSON.parse(Store.get('unlocked_flowers')) || [...DEFAULT_UNLOCKED_FLOWERS];
             const locked = ALL_FLOWERS.filter(f => !unlocked.includes(f));
-            if (locked.length > 0 && Math.random() < 0.05) {
+            if (locked.length > 0 && Math.random() < 0.10) {
                 const file = locked[Math.floor(Math.random() * locked.length)];
                 unlocked.push(file);
                 Store.set('unlocked_flowers', JSON.stringify(unlocked));

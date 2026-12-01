@@ -195,8 +195,19 @@
     .modal-card p.new-text { font-size: 1.2rem; line-height: 1.7; color: #2c3e50; margin: 0 0 16px; }
     .new-btn { width: 100%; border: none; border-radius: 16px; padding: 14px; font-size: 1.2rem; font-weight: 800; color: #fff; background: #2ecc71; cursor: pointer; }
     .new-more { width: 100%; margin-top: 8px; border: none; background: none; padding: 10px; font-size: 1.05rem; color: #7f8c8d; cursor: pointer; }
+    /* 🎁 最近獲得（今天／昨天／前天） */
+    #gal-recent { background: #fff8e7; border: 2px solid #f6dfa6; border-radius: 14px; padding: 8px 10px; margin-bottom: 10px; text-align: left; }
+    .gal-recent-title { font-weight: 800; color: #b9770e; font-size: 1rem; margin-bottom: 4px; }
+    .gal-recent-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px dashed #f0d9a0; }
+    .gal-recent-title + .gal-recent-row { border-top: none; }
+    .gal-recent-day { flex: 0 0 2.6em; font-weight: 800; color: #2c3e50; font-size: 1rem; }
+    .gal-recent-list { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+    .gal-recent-chip { display: inline-flex; align-items: center; gap: 4px; background: #fff; border-radius: 12px; padding: 3px 8px 3px 4px; font-size: 0.95rem; font-weight: 700; color: #34495e; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .gal-recent-chip img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+    .gal-recent-chip small { font-size: 0.75rem; color: #e67e22; font-weight: 700; }
+    .gal-recent-none { color: #95a5a6; font-size: 0.95rem; }
     #gal-count { font-size: 0.85rem; color: #7f8c8d; margin-bottom: 8px; }
-    #gal-body { max-height: 52vh; overflow-y: auto; margin-bottom: 14px; }
+    #gal-body { max-height: max(150px, calc(100vh - 470px)); overflow-y: auto; margin-bottom: 14px; }   /* 上面多了「最近獲得」，小手機也要放得下 */
     .achv-img { width: 54px; height: 54px; object-fit: contain; image-rendering: pixelated; }
     .achv-img.sil { filter: brightness(0); opacity: 0.32; }   /* 還沒解鎖：只看得到剪影 */
 
@@ -288,6 +299,7 @@
   <div class="modal-backdrop" id="gal-modal">
     <div class="modal-card" style="max-width: 400px;">
       <h3>📖 圖鑑</h3>
+      <div id="gal-recent"></div>
       <div id="gal-tabs"></div>
       <div id="gal-count"></div>
       <div id="gal-body"></div>

@@ -68,7 +68,7 @@ export function countPerDay(recordsByDate) {
 // 1. 已經開過的日子 → 永遠是同一朵（存在 island_day_flowers，會同步到後端）
 // 2. 主程式那天已經幫紀錄抽過花 → 用那天抽到的花（有抽到新花的話優先用新花）
 // 3. 都沒有 → 現在抽：從已解鎖的花挑；記越多，抽到新花的機率越高
-const NEW_FLOWER_CHANCE = { small: 0.05, big: 0.10, gold: 0.20 };
+const NEW_FLOWER_CHANCE = { small: 0.10, big: 0.10, gold: 0.20 };
 
 export function createFlowerPicker(recordsByDate) {
   const dayFlowers = JSON.parse(Store.get(DAY_FLOWERS_KEY) || '{}');
@@ -99,7 +99,7 @@ export function createFlowerPicker(recordsByDate) {
     if (!choice) {
       const unlocked = unlockedList();
       const locked = ALL_FLOWERS.filter(f => !unlocked.includes(f));
-      if (locked.length && rng() < (NEW_FLOWER_CHANCE[tier.key] || 0.05)) {
+      if (locked.length && rng() < (NEW_FLOWER_CHANCE[tier.key] || 0.10)) {
         const file = locked[Math.floor(rng() * locked.length)];
         unlocked.push(file);
         Store.set('unlocked_flowers', JSON.stringify(unlocked));

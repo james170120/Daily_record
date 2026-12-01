@@ -105,6 +105,7 @@ export function createGallery(el, getState, showDetail) {
       el.tabs.appendChild(b);
     });
 
+    renderRecent(s);
     const tab = GALLERY_TABS.find(t => t.id === current);
     if (tab.render) {
       el.count.textContent = tab.count ? tab.count(s) : '';
@@ -154,6 +155,40 @@ export function createGallery(el, getState, showDetail) {
     });
     el.body.appendChild(grid);
     el.body.scrollTop = 0;
+  }
+
+  // 🎁 最上面三列：今天、昨天、前天得到什麼
+  function renderRecent(s) {
+    if (!el.recent || !s.recent) return;
+    el.recent.innerHTML = '';
+    el.recent.appendChild(Object.assign(document.createElement('div'), { className: 'gal-recent-title', textContent: '🎁 最近獲得' }));
+    s.recent.forEach(day => {
+      const row = document.createElement('div');
+      row.className = 'gal-recent-row';
+      row.appendChild(Object.assign(document.createElement('div'), { className: 'gal-recent-day', textContent: day.label }));
+      const list = document.createElement('div');
+      list.className = 'gal-recent-list';
+      if (!day.items.length) {
+        list.appendChild(Object.assign(document.createElement('span'), { className: 'gal-recent-none',
+          textContent: day.label === '今天' ? '還沒有，記一筆明天就開花 🌱' : '這天沒有新東西' }));
+      }
+      day.items.forEach(it => {
+        const chip = document.createElement('span');
+        chip.className = 'gal-recent-chip';
+        const img = document.createElement('img');
+        img.alt = '';
+        if (it.img) { img.src = it.img; chip.appendChild(img); }
+        else if (it.thumbKey && s.getThumb) {
+          chip.appendChild(img);
+          s.getThumb(it.thumbKey, false).then(url => { img.src = url; }).catch(() => img.replaceWith(it.emoji || '✨'));
+        } else chip.append(it.emoji || '✨');
+        chip.append(it.name);
+        if (it.tag) chip.appendChild(Object.assign(document.createElement('small'), { textContent: it.tag }));
+        list.appendChild(chip);
+      });
+      row.appendChild(list);
+      el.recent.appendChild(row);
+    });
   }
 
   return {

@@ -522,7 +522,9 @@ async function loadRecords() {
 }
 
 // 一朵今日之花依序找位置：前一座島滿了才換下一座，遇到鎖住的島就解鎖它
+const bloomByDate = {};   // 紀錄日期 → 那天的今日之花（圖鑑「最近獲得」用）
 async function placeBloom(bloom, { announce = false } = {}) {
+  bloomByDate[bloom.date] = bloom;
   for (const isl of flowerIslands) {
     if (!isl.unlocked) await unlockIsland(isl, announce);
     await isl.ensureContent(ctx);
@@ -990,6 +992,54 @@ async function openHistory() {
 document.getElementById('btn-rec').addEventListener('click', () => openRecordPanel());
 document.getElementById('btn-hist').addEventListener('click', openHistory);
 
+// 🎁 最近獲得：今天、昨天、前天各得到什麼（圖鑑最上面三列）
+//   都是從紀錄算出來的，不用另外存：
+//   - 今日之花：前一天的紀錄，隔天開成花
+//   - 裝飾品：有紀錄的第 7、14、21… 天
+//   - 魚：喝水達標的第 3、10、20… 天
+//   - 寵物：連續紀錄第 7／30／60 天、第一次 11 種全記
+function recentGains(days = 3) {
+  const out = [];
+  const want = new Set(Array.from({ length: days }, (_, i) => addDays(today, -i)));
+  const add = (date, item) => { if (want.has(date)) (out[date] = out[date] || []).push(item); };
+
+  // 今日之花
+  want.forEach(date => {
+    const b = bloomByDate[addDays(date, -1)];
+    if (b) add(date, { img: b.file, name: flowerName(b.file), tag: b.isNew ? '🎉 新品種' : b.tier.label });
+  });
+  // 裝飾品（展示模式全部解鎖，不算日期）
+  const recorded = Object.keys(counts).filter(k => counts[k] > 0).sort();
+  if (!DEMO && typeof DECOR_ORDER !== 'undefined') {
+    recorded.forEach((date, i) => {
+      if ((i + 1) % DECOR_DAYS_PER_ITEM) return;
+      const d = DECOR_INFO.find(x => x.id === DECOR_ORDER[(i + 1) / DECOR_DAYS_PER_ITEM - 1]);
+      if (d) add(date, { thumbKey: 'decor:' + d.id, emoji: d.emoji, name: d.name, tag: '裝飾品' });
+    });
+  }
+  // 魚
+  if (!DEMO && recordsByDate && typeof FISH_INFO !== 'undefined') {
+    const waterDays = Object.keys(recordsByDate).sort().filter(k =>
+      recordsByDate[k].filter(r => r.type === '喝水').reduce((s, r) => s + (parseInt(r.content) || 0), 0) >= WATER_GOAL_ML);
+    FISH_INFO.forEach(f => { if (waterDays[f.waterDays - 1]) add(waterDays[f.waterDays - 1], { thumbKey: 'fish:' + f.id, emoji: f.emoji, name: f.name, tag: '新的魚' }); });
+  }
+  // 寵物
+  if (!DEMO) {
+    const pets = { 7: ['小柴犬', 'pet:shiba'], 30: ['德國牧羊犬', 'pet:shepherd'], 60: ['東藍鴝（青鳥）', 'pet:bluebird'] };
+    let run = 0, prev = '';
+    recorded.forEach(date => {
+      run = prev && addDays(prev, 1) === date ? run + 1 : 1;
+      prev = date;
+      if (pets[run]) { add(date, { thumbKey: pets[run][1], emoji: '🐕', name: pets[run][0], tag: '新寵物' }); delete pets[run]; }
+    });
+    if (recordsByDate && typeof FULL_DAY_TYPES !== 'undefined') {
+      const full = Object.keys(recordsByDate).sort().find(k => FULL_DAY_TYPES.every(t => recordsByDate[k].some(r => r.type === t)));
+      if (full) add(full, { thumbKey: 'pet:greenbird', emoji: '🐦', name: '綠繡眼', tag: '新寵物' });
+    }
+  }
+  return [...want].map((date, i) => ({ date, label: ['今天', '昨天', '前天'][i] || date.slice(5), items: out[date] || [] }));
+}
+
 // 📖 圖鑑：花／寵物／魚／裝飾品（新增分頁見 js/island/gallery.js 的 GALLERY_TABS）
 function galleryState() {
   const unlockedFlowers = DEMO
@@ -1007,6 +1057,7 @@ function galleryState() {
     decorUnlocked: ctx.decorUnlocked || new Set(),
     waterDays: ctx.waterDays || 0,
     totalDays: totalRecordDays(),
+    recent: recentGains(),
     getThumb,
     islandName: (id) => world.byId[id] ? `${world.byId[id].cfg.icon} ${world.byId[id].cfg.name}` : id
   };
@@ -1015,7 +1066,8 @@ const gallery = createGallery({
   modal: document.getElementById('gal-modal'),
   tabs: document.getElementById('gal-tabs'),
   body: document.getElementById('gal-body'),
-  count: document.getElementById('gal-count')
+  count: document.getElementById('gal-count'),
+  recent: document.getElementById('gal-recent')
 }, galleryState, (it) => {
   const pic = it.img || (it.thumbKey ? getThumb(it.thumbKey, !it.unlocked) : it.emoji);
   if (it.unlocked) openModal(pic, it.name, it.desc + (it.tip ? `
