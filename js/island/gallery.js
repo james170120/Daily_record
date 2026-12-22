@@ -133,10 +133,11 @@ export const GALLERY_TABS = [
       list.className = 'ver-list';
       VERSIONS.forEach((v, i) => {
         const card = document.createElement('div');
-        card.className = 'ver-card' + (i === 0 ? ' newest' : '');
+        const isNew = v.date === VERSIONS[0].date;   // 這次改版的每一張都標 🆕
+        card.className = 'ver-card' + (isNew ? ' newest' : '');
         card.innerHTML = '<div class="ver-icon"></div><div><div class="ver-title"></div><div class="ver-date"></div><div class="ver-text"></div></div>';
         card.querySelector('.ver-icon').textContent = v.icon;
-        card.querySelector('.ver-title').textContent = v.title + (i === 0 ? ' 🆕' : '');
+        card.querySelector('.ver-title').textContent = v.title + (isNew ? ' 🆕' : '');
         card.querySelector('.ver-date').textContent = v.date;
         card.querySelector('.ver-text').textContent = v.text;
         list.appendChild(card);
