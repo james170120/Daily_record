@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>寫信給媽媽的花園</title>
+  <style>
+    body { font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; background: #eef7f1; margin: 0; padding: 20px; color: #2c3e50; }
+    .card { max-width: 420px; margin: 0 auto; background: #fff; border-radius: 18px; padding: 22px; box-shadow: 0 8px 24px rgba(0,0,0,.1); }
+    h1 { font-size: 1.4rem; margin: 0 0 6px; }
+    p.note { color: #7f8c8d; margin: 0 0 16px; line-height: 1.6; }
+    label { display: block; font-weight: 700; margin: 12px 0 6px; }
+    input, textarea { width: 100%; box-sizing: border-box; border: 2px solid #dfe6ea; border-radius: 12px; padding: 10px; font-size: 1rem; font-family: inherit; }
+    textarea { min-height: 140px; resize: vertical; }
+    button { width: 100%; margin-top: 16px; padding: 14px; border: none; border-radius: 12px; background: #2ecc71; color: #fff; font-size: 1.1rem; font-weight: 800; cursor: pointer; }
+    button:disabled { background: #95a5a6; }
+    #msg { margin-top: 12px; text-align: center; font-weight: 700; white-space: pre-line; }
+  </style>
+</head>
+<body>
+  <!-- 💌 家人留言：寫好送出後，媽媽下次打開花園，青鳥會把信送到（js/island/main.js announceLetters）
+       存成一筆 category 'message' 的資料，不算健康紀錄、不長花 -->
+  <div class="card">
+    <h1>💌 寫信到花園</h1>
+    <p class="note">媽媽下次打開花園時，青鳥會把這封信送給她。<br>字不用多，一兩句溫暖的話就很好。</p>
+    <label for="key">花園通行碼</label>
+    <input id="key" type="password" autocomplete="off" placeholder="只要輸入一次，這支手機會記住">
+    <label for="from">署名</label>
+    <input id="from" maxlength="12" placeholder="例如：兒子、孫女小美">
+    <label for="text">想說的話</label>
+    <textarea id="text" maxlength="300" placeholder="媽，今天天氣冷，記得多穿一件外套喔！"></textarea>
+    <button id="send">送出 🐦</button>
+    <div id="msg"></div>
+  </div>
+  <script src="js/utils.js"></script>
+  <script src="js/config.js"></script>
+  <script>
+    const KEY = 'family_garden_key', FROM = 'family_from';
+    const $ = (id) => document.getElementById(id);
+    $('key').value = localStorage.getItem(KEY) || '';
+    $('from').value = localStorage.getItem(FROM) || '';
+    $('send').addEventListener('click', async () => {
+      const key = $('key').value.trim(), from = $('from').value.trim(), text = $('text').value.trim();
+      if (!key || !from || !text) { $('msg').textContent = '通行碼、署名、內容都要填喔'; return; }
+      $('send').disabled = true;
+      $('msg').textContent = '送出中…';
+      const now = new Date();
+      const payload = {
+        date: getFormattedDate(now),
+        time: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'),
+        period: from, type: '家人留言', content: text, category: 'message'
+      };
+      try {
+        const res = await fetch(N8N_POST_URL, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Garden-Auth': key }, body: JSON.stringify(payload)
+        });
+        if (res.status === 401 || res.status === 403) { $('msg').textContent = '通行碼不對，請再確認一次'; return; }
+        if (!res.ok) throw new Error(res.status);
+        localStorage.setItem(KEY, key);
+        localStorage.setItem(FROM, from);
+        $('text').value = '';
+        $('msg').textContent = '送出了！🐦\n媽媽下次打開花園就會收到';
+      } catch (e) {
+        $('msg').textContent = '網路好像不太穩，請等一下再試一次';
+      } finally {
+        $('send').disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

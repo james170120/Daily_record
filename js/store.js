@@ -19,7 +19,9 @@ const SYNCED_KEYS = [
     // 📋 佈告欄、蜜蜂通知、偏好
     'notice_events', 'bee_notified_dates', 'garden_layout', 'layout_hint_shown',
     // 🏝️ 漂浮群島：每天開了哪朵今日之花、看過哪些島的解鎖通知
-    'island_day_flowers', 'island_unlock_seen', 'unlocked_fish', 'unlocked_decor'
+    'island_day_flowers', 'island_unlock_seen', 'unlocked_fish', 'unlocked_decor',
+    // 🏅 紀念章、👣 走路環島、💌 家人的信、📮 每週回顧：看過的就不再跳
+    'island_milestones_seen', 'island_journey_seen', 'island_letters_seen', 'island_recap_seen'
 ];
 
 const Store = (() => {

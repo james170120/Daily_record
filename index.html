@@ -232,6 +232,20 @@
     .achv-icon { font-size: 2rem; line-height: 1.2; }
     .achv-name { font-size: 0.85rem; font-weight: 600; color: #34495e; margin-top: 4px; }
     .achv-cell.locked .achv-name { color: #95a5a6; letter-spacing: 2px; }
+    .achv-cell.locked .achv-icon { filter: grayscale(1); opacity: 0.45; }   /* 🏅 紀念章：還沒達成先灰灰的 */
+    /* 💌 信件 */
+    .letter-card { border: none; width: 100%; font-family: inherit; cursor: pointer; text-align: left; }
+    .letter-card .ver-text { word-break: break-all; }
+    /* 📋 今天的進度小卡（記錄按鈕上面） */
+    .hud-today {
+      align-self: flex-start; pointer-events: auto; display: flex; gap: 6px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.94); border-radius: 16px; padding: 6px 10px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12); font-size: 0.95rem; font-weight: 700; color: #2c3e50;
+    }
+    .hud-today span { position: relative; padding: 2px 6px 5px; border-radius: 10px; background: #f2f5f7; overflow: hidden; }
+    .hud-today span.ok { background: #d5f5e3; color: #1e8449; }
+    .hud-today i { position: absolute; left: 0; bottom: 0; height: 4px; background: #3498db; border-radius: 2px; }
+    .hud-today span.ok i { background: #2ecc71; }
 
     #debug-panel {
       display: none; position: fixed; right: 10px; top: 130px; z-index: 20;
@@ -259,6 +273,7 @@
 
   <!-- 畫面下方：📝 記錄、📅 月曆、🔔 提醒、⚡ 省電（靠左），最下面是提示字 -->
   <div class="hud-dock">
+  <div class="hud-today" id="today-chip" style="display:none"></div>
   <div class="hud-actions">
       <button class="hud-btn hud-record" id="btn-rec">📝 記錄</button>
       <button class="hud-btn" id="btn-hist">📅 月曆</button>

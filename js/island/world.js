@@ -367,6 +367,7 @@ export class Island {
     const f = this.patch.add(spot.x, spot.z, bloom.file, GRASS_TOP_Y, {
       scale: bloom.tier.scale * (0.94 + bloom.rng() * 0.12),
       halo: bloom.tier.halo,
+      hue: bloom.hue || 0,
       phase: bloom.rng(),
       meta: bloom
     });
@@ -453,6 +454,7 @@ const CONTENT_BUILDERS = {
       forceRefresh: true   // 連點 5 下：強制更新（main.js handleTap）
     });
     content.add(mainTree);
+    island.mainTree = mainTree;   // 聖誕節掛彩球用（holiday.js）
     island.occupied.push({ x: -0.65, z: -0.75, r: 1.45 });
 
     addRocks(island, content, rock, [
@@ -618,7 +620,7 @@ const CONTENT_BUILDERS = {
     const next = all.find(f => !have.has(f.id));
     const days = ctx.waterDays || 0;
     const nextHint = next
-      ? `\n\n💧 喝水達標（1500 ml）已經累計 ${days} 天\n再 ${Math.max(1, next.waterDays - days)} 天，就會有新的魚搬進來！`
+      ? `\n\n💧 喝水達標已經累計 ${Number.isInteger(days) ? days : days.toFixed(1)} 天\n（1500 ml 算 1 天，1200 ml 算半天）\n再 ${Math.max(0.5, next.waterDays - days)} 天，就會有新的魚搬進來！`
       : '\n\n🎉 5 種魚都到齊了！';
     addInteractable(island, water, {
       icon: '🐟', title: '魚兒的池塘',

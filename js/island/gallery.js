@@ -76,6 +76,56 @@ export const GALLERY_TABS = [
     })
   },
   {
+    // 🏅 紀念章：記錄筆數、天數、連續天數；👣 走路環島的每一站
+    id: 'medals', label: '🏅 紀念',
+    items: (s) => [
+      ...(s.milestones || []).map(m => ({
+        name: m.title, emoji: m.emoji, unlocked: m.done, showName: true,
+        desc: `🏅 已經達成！\n\n目前：${m.now.toLocaleString()}`, tip: '',
+        lockText: `目前 ${m.now.toLocaleString()}，再 ${(m.goal - m.now).toLocaleString()} 就達成`,
+        sub: m.done ? '已達成' : `${Math.floor(m.now / m.goal * 100)}%`
+      })),
+      ...(s.journeyStops || []).filter(j => j.km > 0).map(j => {
+        const km = s.journey ? s.journey.km : 0;
+        return {
+          name: `環島・${j.name}`, emoji: j.emoji, unlocked: km >= j.km, showName: true,
+          desc: `👣 走路環島走到${j.name}了！\n${j.note}\n\n目前累計 ${km.toFixed(1)} 公里（${(s.journey?.steps || 0).toLocaleString()} 步）`,
+          tip: '', sub: `${j.km} 公里`,
+          lockText: `累計走 ${j.km} 公里（一步算 50 公分）\n目前 ${km.toFixed(1)} 公里，還差 ${(j.km - km).toFixed(1)} 公里 👣`
+        };
+      })
+    ]
+  },
+  {
+    // 💌 家人的信＋📮 每週回顧明信片
+    id: 'letters', label: '💌 信件',
+    count: (s) => `一共 ${(s.letters || []).length} 封信`,
+    render: (s) => {
+      const list = document.createElement('div');
+      list.className = 'ver-list';
+      const card = (icon, title, date, text, onClick) => {
+        const c = document.createElement('button');
+        c.className = 'ver-card letter-card';
+        c.innerHTML = '<div class="ver-icon"></div><div><div class="ver-title"></div><div class="ver-date"></div><div class="ver-text"></div></div>';
+        c.querySelector('.ver-icon').textContent = icon;
+        c.querySelector('.ver-title').textContent = title;
+        c.querySelector('.ver-date').textContent = date;
+        c.querySelector('.ver-text').textContent = text;
+        c.addEventListener('click', onClick);
+        list.appendChild(c);
+      };
+      if (s.recap) card('📮', '上週的回顧明信片', `${s.recap.start.slice(5).replace('-', '/')} ～ ${s.recap.end.slice(5).replace('-', '/')}`,
+        '喝水、走路、血壓、血糖的一週整理', () => s.openItem('📮', '上週的回顧明信片', s.recap.text));
+      (s.letters || []).forEach(m => card('💌', `來自 ${m.period || '家人'}`, String(m.date).slice(0, 10),
+        String(m.content).length > 30 ? String(m.content).slice(0, 30) + '…' : m.content,
+        () => s.openItem('💌', '家人的信', s.letterText(m))));
+      if (!(s.letters || []).length) {
+        list.appendChild(Object.assign(document.createElement('p'), { className: 'gal-recent-none', textContent: '還沒有信。家人寫信來的時候，青鳥會送到花園 🐦' }));
+      }
+      return list;
+    }
+  },
+  {
     id: 'versions', label: '📜 改版',
     count: () => '花園長大的故事',
     render: () => {
@@ -147,11 +197,11 @@ export function createGallery(el, getState, showDetail) {
         icon.appendChild(img);
         s.getThumb(it.thumbKey, !it.unlocked).then(url => { img.src = url; }).catch(() => { icon.textContent = it.unlocked ? it.emoji : '❓'; });
       } else {
-        icon.textContent = it.unlocked ? it.emoji : '❓';
+        icon.textContent = it.unlocked || it.showName ? it.emoji : '❓';
       }
       const name = document.createElement('div');
       name.className = 'achv-name';
-      name.textContent = it.unlocked ? it.name : '???';
+      name.textContent = it.unlocked || it.showName ? it.name : '???';
       cell.append(icon, name);
       if (it.sub) {
         const sub = document.createElement('div');

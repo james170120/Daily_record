@@ -79,7 +79,7 @@ class Fish {
 
     // 時間到，而且不在池邊 → 跳！
     this.nextJump -= dt;
-    if (this.nextJump <= 0 && r < radius * 0.5) {
+    if (this.nextJump <= 0 && r < radius * 0.62) {
       this.jumpT = 0;
       this.shadow.visible = false;
       this.model.visible = true;
@@ -115,6 +115,8 @@ export function createPond(parent, { center, radius, surfaceY }, fishList) {
 
   return {
     fish,
+    // 💧 今天喝水達標：每條魚很快輪流跳一次慶祝
+    celebrate() { fish.forEach((f, i) => { if (f.jumpT < 0) f.nextJump = 0.5 + i * 0.7; }); },
     update(dt, t) {
       fish.forEach(f => f.update(dt, t, splash));
       rings.forEach(r => {

@@ -14,17 +14,45 @@ export const TIERS = [
   { min: 4, key: 'big',   label: '大朵花',   scale: 0.92, halo: false },
   { min: 8, key: 'gold',  label: '金光花',   scale: 1.06, halo: true  }
 ];
+const TIER_BY_KEY = Object.fromEntries(TIERS.map(t => [t.key, t]));
 
-export function tierFor(count) {
+// 2026-12-22 起：等級改看「記了幾種項目」，不看筆數（媽媽每天都記 15 筆以上，幾乎天天金光花，就不稀奇了）
+//   1～5 種 → 小花；6～10 種 → 大朵花；11 種全齊 → 金光花
+//   這天以前開的花維持原本的等級，不會變小
+export const TYPE_RULE_SINCE = '2026-12-22';
+export const TYPE_TIERS = [{ min: 1, key: 'small' }, { min: 6, key: 'big' }, { min: 11, key: 'gold' }];
+export const ALL_TYPES = (typeof FULL_DAY_TYPES !== 'undefined') ? FULL_DAY_TYPES
+  : ['早餐', '午餐', '晚餐', '點心', '喝水', '胰島素', '吃藥', '步數', '血壓', '血糖', '身體狀況'];
+
+export function usesTypeRule(date) { return !!date && date >= TYPE_RULE_SINCE; }
+
+// count：那天幾筆；types：那天記了幾種項目（沒有資料時是 null → 退回用筆數）
+export function tierFor(count, types = null, date = null) {
+  if (!count) return null;
+  if (usesTypeRule(date) && types != null) {
+    let key = 'small';
+    for (const t of TYPE_TIERS) if (types >= t.min) key = t.key;
+    return TIER_BY_KEY[key];
+  }
   let t = null;
   for (const tier of TIERS) if (count >= tier.min) t = tier;
   return t;
 }
 
-// 下一個等級還差幾筆（給今日花苞的鼓勵文字用）
-export function nextTierHint(count) {
+// 下一個等級還差多少（給今日花苞的鼓勵文字用）
+export function nextTierHint(count, types = null, date = null) {
+  if (usesTypeRule(date) && types != null) {
+    const next = TYPE_TIERS.find(t => types < t.min);
+    return next ? { tier: TIER_BY_KEY[next.key], need: next.min - types, unit: '種' } : null;
+  }
   const next = TIERS.find(t => count < t.min);
-  return next ? { tier: next, need: next.min - count } : null;
+  return next ? { tier: next, need: next.min - count, unit: '筆' } : null;
+}
+
+// 一天的紀錄 → 記了哪幾種項目（只算 ALL_TYPES 裡的 11 種）
+export function typesOf(recs) {
+  const set = new Set((recs || []).map(r => r.type));
+  return ALL_TYPES.filter(t => set.has(t));
 }
 
 // ---------- 日期 ----------
@@ -58,23 +86,26 @@ export function seededRandom(str) {
 // countsByDate: { '2026-11-25': 6, ... }  每天的紀錄筆數
 // today:        今天的日期 key（今天的不開花，留在花苞）
 // pickFlower:   (date, tier) => { file, isNew }，決定那天開哪種花（見 records.js）
-export function buildBlooms(countsByDate, today, pickFlower) {
+// typesByDate: { '2026-12-25': 9, ... }  每天記了幾種項目（沒網路時可能缺）
+export function buildBlooms(countsByDate, today, pickFlower, typesByDate = {}) {
   return Object.keys(countsByDate)
     .filter(k => k < today && countsByDate[k] > 0)
     .sort()
-    .map(date => makeBloom(date, countsByDate[date], pickFlower));
+    .map(date => makeBloom(date, countsByDate[date], pickFlower, typesByDate[date]));
 }
 
-export function makeBloom(date, count, pickFlower) {
+export function makeBloom(date, count, pickFlower, types = null) {
   const rng = seededRandom('bloom:' + date);
-  const tier = tierFor(count);
-  const { file, isNew } = pickFlower(date, tier);
+  const tier = tierFor(count, types ?? null, date);
+  const { file, isNew, hue = 0 } = pickFlower(date, tier);
   return {
     date,
     count,
+    types: types ?? null,
     tier,
     file,
     isNew,         // 這天抽到新的花種
+    hue,           // ≠ 0：稀有色（花全部收集完之後才會出現）
     rng            // 決定位置用，同一天永遠同一個位置
   };
 }

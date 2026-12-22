@@ -72,8 +72,10 @@ export function getFlowerMaterial(atlas) {
     vertexShader: /* glsl */`
       attribute float aCell;
       attribute float aPhase;
+      attribute float aHue;
       uniform float uCols, uRows, uTime, uSway;
       varying vec2 vUv;
+      varying float vHue;
       void main() {
         vec4 origin = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
         float s = length(instanceMatrix[0].xyz);
@@ -87,16 +89,29 @@ export function getFlowerMaterial(atlas) {
         float col = mod(aCell, uCols);
         float row = floor(aCell / uCols);
         vUv = vec2((col + uv.x) / uCols, 1.0 - (row + 1.0 - uv.y) / uRows);
+        vHue = aHue;
       }
     `,
     fragmentShader: /* glsl */`
       uniform sampler2D uMap;
       uniform vec3 uTint;
       varying vec2 vUv;
+      varying float vHue;
+      // 稀有色：繞著灰色軸轉色相
+      vec3 hueShift(vec3 col, float a) {
+        const vec3 k = vec3(0.57735);
+        float c = cos(a);
+        return col * c + cross(k, col) * sin(a) + k * dot(k, col) * (1.0 - c);
+      }
       void main() {
         vec4 c = texture2D(uMap, vUv);
         if (c.a < 0.5) discard;
-        gl_FragColor = vec4(c.rgb * uTint, 1.0);
+        vec3 rgb = c.rgb;
+        if (vHue != 0.0) {
+          float leaf = step(max(c.r, c.b) + 0.04, c.g);   // 綠色的葉子、莖維持原色，只換花瓣
+          rgb = mix(hueShift(c.rgb, vHue), c.rgb, leaf);
+        }
+        gl_FragColor = vec4(rgb * uTint, 1.0);
         #include <colorspace_fragment>
       }
     `
@@ -132,8 +147,10 @@ export class FlowerPatch {
     geo.translate(0, 0.5, 0);   // 底部對齊地面
     this.cellAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
     this.phaseAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+    this.hueAttr = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
     geo.setAttribute('aCell', this.cellAttr);
     geo.setAttribute('aPhase', this.phaseAttr);
+    geo.setAttribute('aHue', this.hueAttr);
 
     this.mesh = new THREE.InstancedMesh(geo, getFlowerMaterial(atlas), capacity);
     this.mesh.count = 0;
@@ -150,7 +167,7 @@ export class FlowerPatch {
 
   get isFull() { return this.flowers.length >= this.capacity; }
 
-  // opts: { scale: 相對大小, halo: 是否有金色光圈, meta: 點花時要顯示的資料 }
+  // opts: { scale: 相對大小, halo: 是否有金色光圈, hue: 稀有色（色相轉幾度）, meta: 點花時要顯示的資料 }
   add(x, z, file, y, opts = {}) {
     if (this.isFull) return null;
     const i = this.flowers.length;
@@ -161,6 +178,8 @@ export class FlowerPatch {
     this.mesh.setMatrixAt(i, m);
     this.cellAttr.setX(i, Math.max(0, FLOWER_FILES.indexOf(file)));
     this.phaseAttr.setX(i, (opts.phase ?? Math.random()) * 6.28);
+    this.hueAttr.setX(i, opts.hue || 0);
+    this.hueAttr.needsUpdate = true;
     this.mesh.count = i + 1;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.cellAttr.needsUpdate = true;

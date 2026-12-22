@@ -6,7 +6,8 @@ import { QUALITY, BUDGET } from './config.js';
 import { createWorld, randomFlowerFile, getModel, placeModel } from './world.js';
 import { flowerName, flowerInfo, getFlowerMaterial, loadFlowerAtlas, FLOWER_FILES } from './flowers.js';
 import {
-  buildBlooms, makeBloom, demoCounts, demoPicker, dateKey, addDays, prettyDate, tierFor, nextTierHint
+  buildBlooms, makeBloom, demoCounts, demoPicker, dateKey, addDays, prettyDate, tierFor, nextTierHint,
+  typesOf, usesTypeRule, ALL_TYPES
 } from './daily-bloom.js';
 import { fetchRecords, tryGardenKey, createFlowerPicker, KeyRequiredError, KeyRejectedError } from './records.js';
 import { ALL_MODEL_URLS } from './models-catalog.js';
@@ -18,6 +19,11 @@ import { createRecordPanel, RECORD_TYPES } from './record-panel.js';
 import { createHistoryPanel } from './history-panel.js';
 import { pushSupport, pushIsOn, enablePush, disablePush } from './push.js';
 import { initThumbs, getThumb } from './thumbs.js';
+import { createHoliday, holidayOf, HOLIDAY_TIP } from './holiday.js';
+import {
+  WATER_GOAL_ML, WATER_HALF_ML, waterMlOf, waterTimeline, fmtDays, stepsOf, journeyInfo, JOURNEY,
+  milestoneList, recapWeekStart, weeklyRecap
+} from './extras.js';
 
 const container = document.getElementById('canvas-container');
 const statusTip = document.getElementById('status-tip');
@@ -347,6 +353,7 @@ function setNight(on) {
   isNight = on;
   document.getElementById('btn-time').textContent = on ? '☀️ 白天' : '🌙 夜晚';
   ctx.isNight = on;
+  if (holiday) holiday.setNight(on);
   applySky();
 }
 
@@ -411,7 +418,19 @@ let today = dateKey(new Date());
 let counts = {};
 let picker = null;           // 決定每天開哪種花
 let recordsByDate = null;    // 每天的紀錄明細（判斷綠繡眼用；沒網路時是 null）
+let typesByDate = {};        // 每天記了幾種項目（今日之花的等級）
+let messages = [];           // 💌 家人留言
 let lastFetch = 0;
+let holiday = null;          // 🎄🏮 節日裝飾（holiday.js）
+
+// 讀到新紀錄 → 更新所有相關的狀態
+function applyRecords(r) {
+  counts = r.counts;
+  typesByDate = r.types || typesByDate;
+  recordsByDate = r.recordsByDate;
+  if (r.messages) messages = r.messages;
+  lastFetch = Date.now();
+}
 
 // 🐕🐦 寵物解鎖：跟主程式同一套條件。主程式已經解鎖過的（存在進度裡）也算
 function streakDays() {
@@ -424,15 +443,13 @@ function hasFullDay() {
   if (!recordsByDate || typeof FULL_DAY_TYPES === 'undefined') return false;
   return Object.values(recordsByDate).some(recs => FULL_DAY_TYPES.every(t => recs.some(r => r.type === t)));
 }
-// 💧 喝水達標天數：一天的喝水紀錄加起來 ≥ 1500 ml（跟主程式吸引蝴蝶的標準一樣），不用連續
-const WATER_GOAL_ML = 1500;
+// 💧 喝水達標天數：一天加起來 ≥ 1500 ml 算 1 天、≥ 1200 ml 算半天（js/island/extras.js），不用連續
 const WATER_CACHE_KEY = 'island_water_days';   // 沒網路時用上次算好的天數
 function countWaterDays() {
   if (DEMO) return 0;
-  if (!recordsByDate) return parseInt(localStorage.getItem(WATER_CACHE_KEY)) || 0;
-  const n = Object.values(recordsByDate).filter(recs =>
-    recs.filter(r => r.type === '喝水').reduce((s, r) => s + (parseInt(r.content) || 0), 0) >= WATER_GOAL_ML
-  ).length;
+  if (!recordsByDate) return parseFloat(localStorage.getItem(WATER_CACHE_KEY)) || 0;
+  const tl = waterTimeline(recordsByDate);
+  const n = tl.length ? tl[tl.length - 1].total : 0;
   try { localStorage.setItem(WATER_CACHE_KEY, String(n)); } catch (e) {}
   return n;
 }
@@ -508,16 +525,16 @@ async function loadRecords() {
   if (DEMO) {
     counts = demoCounts(today, 75);   // 75 天：主島 50 朵種滿，花海島也開始有花
     fillDemoRecords();
+    Object.keys(demoRecords).forEach(d => { typesByDate[d] = typesOf(demoRecords[d]).length; });
+    messages = [{ id: 'demo-1', date: today, period: '兒子', content: '媽，今天天氣冷，記得多穿一件外套，也要多喝溫開水喔！愛你 ❤️' }];
     picker = { pick: demoPicker(FLOWER_FILES), save() {}, newlyUnlocked: [] };
     return { offline: false };
   }
   // ⚠️ 不從後端拉進度：記錄頁（record.html，舊版花園）直接改手機裡的進度、沒有記修改時間，
   //    如果這裡用後端的舊資料蓋過去，媽媽剛抽到的花可能會不見。兩邊都讀同一支手機的資料最安全。
   const r = await fetchRecords();
-  counts = r.counts;
-  recordsByDate = r.recordsByDate;
+  applyRecords(r);
   picker = createFlowerPicker(r.recordsByDate);
-  lastFetch = Date.now();
   return r;
 }
 
@@ -572,6 +589,10 @@ function announceNewFlowers() {
     announce_('🎉', `抽到新的花：${flowerName(file)}！`,
       '記得越多的日子，越容易開出新品種的花。' + (info ? `\n\n花語：${info.lang}` : ''));
   });
+  (picker.newlyRare || []).splice(0).forEach(c => {
+    announce_(c.file, `✨ 稀有色的${flowerName(c.file)}！`,
+      '花已經全部收集完了，現在偶爾會開出「稀有色」的花。\n\n和平常的顏色不一樣，到花島上找找看吧！');
+  });
 }
 
 function totalBloomDays() {
@@ -586,26 +607,69 @@ function updateBud() {
   bud.sprout.visible = n > 0;
   bud.sprout.scale.setScalar(0.2 + Math.min(n, 11) * 0.045);
 
-  const tier = tierFor(n);
-  const hint = nextTierHint(n);
+  const done = typesOf(recordsFor(today));
+  const types = (DEMO || recordsByDate) ? done.length : (typesByDate[today] ?? null);
+  const tier = tierFor(n, types, today);
+  const hint = nextTierHint(n, types, today);
   let desc;
   if (n === 0) {
     desc = '今天還沒有紀錄。\n記一筆，花苞就會冒出芽來 🌱';
   } else {
-    desc = `今天已經記了 ${n} 筆！\n明天會開成一朵「${tier.label}」。`;
-    if (hint) desc += `\n\n再記 ${hint.need} 筆，就會變成「${hint.tier.label}」${hint.tier.halo ? ' ✨' : ''}`;
+    desc = `今天已經記了 ${n} 筆` + (types != null && usesTypeRule(today) ? `（${types} / ${ALL_TYPES.length} 種項目）` : '') +
+      `！\n明天會開成一朵「${tier.label}」。`;
+    if (hint) desc += `\n\n再記 ${hint.need} ${hint.unit}${hint.unit === '種' ? '項目' : ''}，就會變成「${hint.tier.label}」${hint.tier.halo ? ' ✨' : ''}`;
+    if (hint && hint.unit === '種') desc += `\n還沒記：${ALL_TYPES.filter(t => !done.includes(t)).join('、')}`;
   }
   bud.group.userData.desc = desc;
+  updateTodayChip();
   wake();
 }
+
+// 📋 下方的「今天」小卡：記了幾種、喝了多少水（點了看還缺什麼）
+const todayChip = document.getElementById('today-chip');
+function todayStatus() {
+  const recs = recordsFor(today);
+  const done = typesOf(recs);
+  return { recs, done, missing: ALL_TYPES.filter(t => !done.includes(t)), water: waterMlOf(recs), steps: stepsOf(recs) };
+}
+function updateTodayChip() {
+  if (!todayChip) return;
+  if (!DEMO && !recordsByDate) { todayChip.style.display = 'none'; return; }
+  const s = todayStatus();
+  const waterOk = s.water >= WATER_GOAL_ML;
+  todayChip.style.display = '';
+  todayChip.innerHTML = '';
+  const a = document.createElement('span');
+  a.textContent = `🌸 ${s.done.length}/${ALL_TYPES.length} 項`;
+  if (!s.missing.length) a.className = 'ok';
+  const b = document.createElement('span');
+  b.textContent = `💧 ${s.water}/${WATER_GOAL_ML}`;
+  if (waterOk) b.className = 'ok';
+  const bar = document.createElement('i');
+  bar.style.width = Math.min(100, s.water / WATER_GOAL_ML * 100) + '%';
+  b.appendChild(bar);
+  todayChip.append(a, b);
+}
+todayChip?.addEventListener('click', () => {
+  const s = todayStatus();
+  const left = WATER_GOAL_ML - s.water;
+  const water = s.water >= WATER_GOAL_ML ? `💧 今天喝了 ${s.water} ml，達標了！🎉`
+    : s.water >= WATER_HALF_ML ? `💧 今天喝了 ${s.water} ml，已經算半天了\n再喝 ${left} ml 就整天達標 🐟`
+    : `💧 今天喝了 ${s.water} ml\n再喝 ${WATER_HALF_ML - s.water} ml 算半天、${left} ml 算整天`;
+  const items = s.missing.length
+    ? `🌸 今天記了 ${s.done.length} / ${ALL_TYPES.length} 種項目\n還沒記：${s.missing.join('、')}`
+    : `🌸 11 種項目全部記齊了！明天會開金光花 ✨`;
+  openModal('📋', '今天的進度', `${items}\n\n${water}` + (s.steps ? `\n\n👣 今天走了 ${s.steps.toLocaleString()} 步` : ''));
+});
 
 function bloomCardText(f) {
   const info = flowerInfo(f.file);
   const lang = info ? `\n\n花語：${info.lang}\n${info.desc}` : '';
   if (!f.meta) return '島上的野花。' + lang;
   const b = f.meta;
-  return `📅 ${prettyDate(b.date)}\n那天記了 ${b.count} 筆，開出「${b.tier.label}」${b.tier.halo ? ' ✨' : ''}` +
-    (b.isNew ? '\n🎉 這一天抽到了新品種！' : '') + lang;
+  const kinds = b.types != null && usesTypeRule(b.date) ? `、${b.types} 種項目` : '';
+  return `📅 ${prettyDate(b.date)}\n那天記了 ${b.count} 筆${kinds}，開出「${b.tier.label}」${b.tier.halo ? ' ✨' : ''}` +
+    (b.isNew ? '\n🎉 這一天抽到了新品種！' : '') + (b.hue ? '\n🌈 這是稀有色的花！' : '') + lang;
 }
 
 // 從主程式記完回到群島：重新讀一次今天的筆數，花苞馬上長大
@@ -616,9 +680,7 @@ async function refreshToday() {
   if (dateKey(new Date()) !== today) { location.reload(); return; }
   try {
     const r = await fetchRecords();
-    lastFetch = Date.now();
-    counts = r.counts;
-    recordsByDate = r.recordsByDate;
+    applyRecords(r);
     updateBud();
   } catch (e) { /* 沒網路就維持原樣 */ }
 }
@@ -636,7 +698,7 @@ async function passOneDay() {
     setTip(`${prettyDate(finished)} 沒有紀錄，沒關係，今天再加油 🌤️`);
     return;
   }
-  const bloom = makeBloom(finished, n, picker.pick);
+  const bloom = makeBloom(finished, n, picker.pick, typesByDate[finished]);
   const isl = await placeBloom(bloom, { announce: true });
   if (!isl) {
     openModal('🌼', '所有花島都開滿了', '之後會有更多花島可以解鎖！');
@@ -767,6 +829,8 @@ function checkNewUnlocks() {
     reloadAfterModal = true;
     if (JSON.stringify(pets) !== before.pets) announce_('🐾', '有新朋友搬來寵物島了！', '連續記錄的日子到了，關掉這個視窗後，到寵物島看看牠吧！');
   }
+  announceMilestones();   // 例如剛好記到第 1000 筆
+  announceJourney();      // 步數剛好走到下一站
 }
 
 const recordPanel = createRecordPanel({
@@ -779,27 +843,33 @@ const recordPanel = createRecordPanel({
   onStepSync: () => startStepSync(),
   async onSaved({ payload, demo, message }) {
     const isNew = payload.id == null;
+    const waterBefore = waterMlOf(recordsFor(today));
     if (demo) {
       const list = demoRecords[payload.date] = demoRecords[payload.date] || [];
       if (isNew) {
         list.push({ ...payload, id: Date.now() });
         counts[payload.date] = (counts[payload.date] || 0) + 1;
+        typesByDate[payload.date] = typesOf(list).length;
       } else {
         const i = list.findIndex(r => r.id === payload.id);
         if (i >= 0) list[i] = { ...payload };
       }
     } else {
       try {
-        const r = await fetchRecords();
-        lastFetch = Date.now();
-        counts = r.counts;
-        recordsByDate = r.recordsByDate;
+        applyRecords(await fetchRecords());
       } catch (e) { if (isNew) counts[payload.date] = (counts[payload.date] || 0) + 1; }
     }
     updateBud();
     if (payload.date === today && currentView !== 'main') flyToView('main');
     const n = counts[today] || 0;
-    const tail = payload.date === today ? `\n\n🌱 今天已經記了 ${n} 筆，今日花苞又長大了！` : '';
+    let tail = payload.date === today ? `\n\n🌱 今天已經記了 ${n} 筆，今日花苞又長大了！` : '';
+    const waterNow = waterMlOf(recordsFor(today));
+    if (payload.date === today && waterBefore < WATER_GOAL_ML && waterNow >= WATER_GOAL_ML) {
+      tail += `\n\n💧 今天喝水 ${waterNow} ml，達標了！\n池塘的魚兒都跳起來慶祝 🐟`;
+      world.byId.pond?.pond?.celebrate();
+    } else if (payload.type === '喝水' && payload.date === today && waterNow < WATER_GOAL_ML) {
+      tail += `\n\n💧 今天喝了 ${waterNow} ml，再 ${WATER_GOAL_ML - waterNow} ml 就達標`;
+    }
     openModal(RECORD_TYPES.find(t => t.type === payload.type)?.emoji || '📝', '紀錄好囉！',
       message + tail + (demo ? '\n\n（展示模式：沒有真的上傳）' : ''));
     if (payload.date !== today) reloadAfterModal = !demo;     // 補登昨天：昨天的今日之花要重新開
@@ -874,10 +944,7 @@ async function checkStepSyncResult(sync) {
   // 捷徑剛送出，資料可能要幾秒才進得來，最多查 4 次
   for (let i = 0; i < 4; i++) {
     try {
-      const r = await fetchRecords();
-      lastFetch = Date.now();
-      counts = r.counts;
-      recordsByDate = r.recordsByDate;
+      applyRecords(await fetchRecords());
       updateBud();
     } catch (e) { /* 網路不穩，下一輪再試 */ }
     if (stepSync !== sync) return;
@@ -1019,9 +1086,11 @@ function recentGains(days = 3) {
   }
   // 魚
   if (!DEMO && recordsByDate && typeof FISH_INFO !== 'undefined') {
-    const waterDays = Object.keys(recordsByDate).sort().filter(k =>
-      recordsByDate[k].filter(r => r.type === '喝水').reduce((s, r) => s + (parseInt(r.content) || 0), 0) >= WATER_GOAL_ML);
-    FISH_INFO.forEach(f => { if (waterDays[f.waterDays - 1]) add(waterDays[f.waterDays - 1], { thumbKey: 'fish:' + f.id, emoji: f.emoji, name: f.name, tag: '新的魚' }); });
+    const tl = waterTimeline(recordsByDate);
+    FISH_INFO.forEach(f => {
+      const hit = tl.find(x => x.total >= f.waterDays);
+      if (hit) add(hit.date, { thumbKey: 'fish:' + f.id, emoji: f.emoji, name: f.name, tag: '新的魚' });
+    });
   }
   // 寵物
   if (!DEMO) {
@@ -1038,6 +1107,71 @@ function recentGains(days = 3) {
     }
   }
   return [...want].map((date, i) => ({ date, label: ['今天', '昨天', '前天'][i] || date.slice(5), items: out[date] || [] }));
+}
+
+// ==========================================
+// 🏅 紀念時刻、👣 走路環島、💌 家人留言、📮 每週回顧（計算在 js/island/extras.js）
+// ==========================================
+function allRecords() { return DEMO ? demoRecords : recordsByDate; }
+function totalRecords() {
+  const all = allRecords();
+  return all ? Object.values(all).reduce((s, a) => s + a.length, 0) : 0;
+}
+function milestoneState() {
+  return milestoneList({ records: totalRecords(), days: totalRecordDays(), streak: streakDays() });
+}
+const seenSet = (key) => new Set(JSON.parse(progressGet(key) || '[]'));
+const saveSeen = (key, set) => progressSet(key, JSON.stringify([...set]));
+const MILESTONE_CHEER = {
+  records: '每一筆都是照顧自己的心意，真的好棒！',
+  days: '日積月累，花園因為您越來越美。',
+  streak: '一天都沒有斷，這份毅力太了不起了！'
+};
+function announceMilestones() {
+  if (!allRecords()) return;
+  const seen = seenSet('island_milestones_seen');
+  const fresh = milestoneState().filter(m => m.done && !seen.has(m.key));
+  if (!fresh.length) return;
+  fresh.forEach(m => seen.add(m.key));
+  saveSeen('island_milestones_seen', seen);
+  // 同一類一次只說最大的那個（第一次打開時，不要連跳好幾個）
+  const top = {};
+  fresh.forEach(m => { if (!top[m.group] || top[m.group].goal < m.goal) top[m.group] = m; });
+  Object.values(top).forEach(m => announce_('🏅', `紀念時刻：${m.title}！`,
+    `${m.emoji} ${MILESTONE_CHEER[m.group]}\n\n這枚紀念章已經放進「📖 圖鑑」的「🏅 紀念」頁。`));
+}
+function announceJourney() {
+  if (!allRecords()) return;
+  const j = journeyInfo(allRecords());
+  const seen = seenSet('island_journey_seen');
+  const fresh = j.reached.filter(x => x.km > 0 && !seen.has(x.name));
+  if (!fresh.length) return;
+  fresh.forEach(x => seen.add(x.name));
+  saveSeen('island_journey_seen', seen);
+  const last = fresh[fresh.length - 1];
+  announce_(last.emoji, `走路環島：到達${last.name}！`,
+    `累計走了 ${j.steps.toLocaleString()} 步，大約 ${j.km.toFixed(1)} 公里。\n${last.note}` +
+    (j.next ? `\n\n下一站：${j.next.emoji} ${j.next.name}，還有 ${(j.next.km - j.km).toFixed(1)} 公里 👣` : ''));
+}
+function letterText(m) {
+  return `${m.content}\n\n—— ${m.period || '家人'}　${prettyDate(String(m.date).slice(0, 10))}`;
+}
+function announceLetters() {
+  const seen = seenSet('island_letters_seen');
+  const fresh = messages.filter(m => !seen.has(String(m.id)));
+  if (!fresh.length) return;
+  fresh.forEach(m => seen.add(String(m.id)));
+  saveSeen('island_letters_seen', seen);
+  fresh.forEach(m => announce_('💌', '青鳥送信來了！', letterText(m) + '\n\n（以前的信都收在「📖 圖鑑」的「💌 信件」）'));
+}
+function lastRecap() { return weeklyRecap(allRecords(), recapWeekStart(today)); }
+function announceRecap() {
+  if (!allRecords()) return;
+  const r = lastRecap();
+  const force = new URLSearchParams(location.search).has('recap');
+  if (!force && (progressGet('island_recap_seen') === r.start || r.recorded === 0)) return;
+  progressSet('island_recap_seen', r.start);
+  announce_('📮', '上週的回顧明信片', r.text);
 }
 
 // 📖 圖鑑：花／寵物／魚／裝飾品（新增分頁見 js/island/gallery.js 的 GALLERY_TABS）
@@ -1060,6 +1194,14 @@ function galleryState() {
     streak: streakDays(),
     todayDone: !!counts[today],
     recent: recentGains(),
+    milestones: milestoneState(),
+    journey: allRecords() ? journeyInfo(allRecords()) : null,
+    journeyStops: JOURNEY,
+    letters: messages.slice().reverse(),
+    letterText,
+    recap: allRecords() ? lastRecap() : null,
+    // 圖鑑裡自己畫的頁面（信件）點了之後：關掉圖鑑、打開介紹，按「返回圖鑑」回來
+    openItem: (icon, title, desc) => { gallery.close(); openModal(icon, title, desc, true); },
     getThumb,
     islandName: (id) => world.byId[id] ? `${world.byId[id].cfg.icon} ${world.byId[id].cfg.name}` : id
   };
@@ -1075,6 +1217,7 @@ const gallery = createGallery({
   if (it.unlocked) openModal(pic, it.name, it.desc + (it.tip ? `
 
 💡 ${it.tip}` : ''), true);
+  else if (it.showName) openModal(it.emoji, it.name, `還沒有達成。\n\n${it.lockText}`, true);
   else openModal(it.img || it.thumbKey ? pic : '❓', '???', `還沒有收集到。
 
 解鎖條件：${it.lockText}`, true);
@@ -1206,7 +1349,7 @@ function showInfo(hit) {
   if (!hit) return;
   if (hit.kind === 'flower') {
     const f = hit.flower;
-    openModal(f.file, flowerName(f.file) + (f.meta?.tier.halo ? ' ✨' : ''), bloomCardText(f));
+    openModal(f.file, (f.meta?.hue ? '稀有色・' : '') + flowerName(f.file) + (f.meta?.tier.halo ? ' ✨' : ''), bloomCardText(f));
   } else if (hit.kind === 'gallery') {
     openGallery();
   } else if (hit.kind === 'object') {
@@ -1225,6 +1368,12 @@ function handleTap(hit) {
   if (isl && !isl.unlocked) { setTip(`🔒 ${isl.cfg.name}還沒解鎖，長按看看怎麼解鎖`); return; }
   if (isl && isl.id !== currentView) { flyToView(isl.id); return; }
   if (hit.kind === 'object' && hit.data.forceRefresh && treeTapped()) return;
+  if (hit.kind === 'object' && hit.data.pet) {
+    hit.data.pet.react(petMode({ forceNight: isNight, raining: isRaining }));
+    setTip(`💕 ${hit.data.title}好開心！手指按住 1 秒可以看介紹`);
+    wake();
+    return;
+  }
   if (hit.kind === 'flower' || hit.kind === 'object') setTip('👆 手指按住 1 秒，就能看介紹喔');
 }
 
@@ -1367,6 +1516,7 @@ function updateWorld(t) {
   }
 
   for (const b of world.bridges) b.update(t, frameDt);
+  if (holiday && !isRaining) holiday.update(frameDt, t, controls.target);
   clouds.forEach(c => { c.mesh.position.x = c.baseX + Math.sin(t * c.speed) * c.range; });
   updateSky(t, frameDt);
   if (flowerMat.ref) flowerMat.ref.uniforms.uTime.value = t;
@@ -1474,10 +1624,8 @@ async function loadRecordsWithKey() {
     if (e instanceof KeyRequiredError || e instanceof KeyRejectedError) {
       if (e instanceof KeyRejectedError) Store.remove('garden_key');
       const r = await askGardenKey(e instanceof KeyRejectedError ? '花園通行碼已經更換，請重新輸入' : '');
-      counts = r.counts;
-      recordsByDate = r.recordsByDate;
+      applyRecords(r);
       picker = createFlowerPicker(r.recordsByDate);
-      lastFetch = Date.now();
       return r;
     }
     throw e;
@@ -1500,7 +1648,7 @@ async function start() {
     const [, rec] = await Promise.all([world.byId.main.ensureContent(ctx), loadRecordsWithKey()]);
 
     // 把過去每一天的今日之花依序種上去（主島滿了會自動解鎖下一座花島）
-    for (const bloom of buildBlooms(counts, today, picker.pick)) await placeBloom(bloom, { announce: true });
+    for (const bloom of buildBlooms(counts, today, picker.pick, typesByDate)) await placeBloom(bloom, { announce: true });
     picker.save();
     announceNewFlowers();
     updateBud();
@@ -1512,11 +1660,21 @@ async function start() {
     ctx.decorUnlocked = computeDecorUnlocked();
     for (const isl of world.islands) if (isl.content) await isl.applyDecor(ctx.decorUnlocked, isNight);
     if (ctx.petUnlocks.shiba) await unlockIsland(world.byId.pet, true);
+    announceLetters();
+    announceMilestones();
+    announceJourney();
+    announceRecap();
+    const hk = holidayOf(today);
+    if (hk && quality.idleFps) {
+      holiday = createHoliday(hk, { scene, main: world.byId.main, tree: world.byId.main.mainTree });
+      holiday.setNight(isNight);
+    }
     const days = totalBloomDays();
     setTip(rec.offline
       ? `📴 沒有網路，先顯示上次的花園（${days} 天的花）`
       : days ? `花園已經開了 ${days} 天的花 · 長按花朵 1 秒，看看是哪一天開的`
              : '今天記下第一筆，明天就會開出第一朵今日之花 🌱');
+    if (holiday) setTip(HOLIDAY_TIP[holiday.kind]);
     startQuotes();   // 之後每 15 秒換一句暖心小語
     checkWeather();  // 接上真實天氣（下雨提示會先顯示 8 秒）
     for (const isl of world.islands) if (isl.unlocked) await isl.ensureContent(ctx);

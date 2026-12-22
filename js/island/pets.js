@@ -35,6 +35,36 @@ function zSprite() {
   return sp;
 }
 
+// 輕點寵物冒出的愛心
+let heartTex = null;
+function heartSprite() {
+  if (!heartTex) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.font = '48px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('❤️', 32, 36);
+    heartTex = new THREE.CanvasTexture(c);
+    heartTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex, transparent: true, depthWrite: false }));
+  sp.scale.set(0.24, 0.24, 1);
+  sp.visible = false;
+  return sp;
+}
+// 開心跳一下＋愛心往上飄（joy 從 1 慢慢降到 0）
+function showJoy(pet, holder, baseY, dt, heartY) {
+  if (pet.joy <= 0) return;
+  pet.joy = Math.max(0, pet.joy - dt / 1.4);
+  const u = 1 - pet.joy;
+  holder.position.y = baseY + Math.abs(Math.sin(u * Math.PI * 3)) * 0.12 * pet.joy;
+  pet.heart.visible = pet.joy > 0;
+  pet.heart.position.set(0, heartY + u * 0.35, 0);
+  pet.heart.material.opacity = Math.min(1, pet.joy * 2);
+}
+
 // 圖鑑介紹（js/data-pets.js 的 PET_INFO）
 export function petCard(name, icon, thumbKey) {
   const p = (typeof PET_INFO !== 'undefined') ? PET_INFO.find(x => x.name === name) : null;
@@ -47,6 +77,12 @@ export function petMode({ forceNight = false, raining = false } = {}) {
   if (raining || h >= 23 || h < 6) return 'shelter';
   if (forceNight || h >= 20) return 'rest';
   return 'active';
+}
+
+// 點到的物件是不是寵物（往上找 userData.pet）
+export function petOf(obj) {
+  for (let o = obj; o; o = o.parent) if (o.userData && o.userData.pet) return o.userData.pet;
+  return null;
 }
 
 // 角度平滑轉向
@@ -72,6 +108,10 @@ class Dog {
     this.z = zSprite();
     this.z.visible = false;
     this.group.add(this.z);
+    this.heart = heartSprite();
+    this.group.add(this.heart);
+    this.joy = 0;
+    this.model.userData.pet = this;
     parent.add(this.group);
 
     this.pos = new THREE.Vector2(cfg.home.x, cfg.home.z + 0.4);
@@ -91,7 +131,19 @@ class Dog {
     return null;
   }
 
+  // 被輕點：停下來、開心地跳一下
+  react() {
+    this.joy = 1;
+    this.target = null;
+    this.wait = 2;
+  }
+
   update(dt, t, mode) {
+    this._update(dt, t, mode);
+    showJoy(this, this.group, GRASS_TOP_Y, dt, 0.5);
+  }
+
+  _update(dt, t, mode) {
     this.group.visible = mode !== 'shelter';
     if (mode === 'shelter') return;
 
@@ -151,6 +203,17 @@ class Bird {
     this.state = 'perch';
     this.nextFlight = 1 + Math.random() * 4;   // 打開群島很快就飛第一次
     this.route = [];
+    this.heart = heartSprite();
+    this.heart.scale.set(0.17, 0.17, 1);   // 小鳥模型放大過 1.4 倍
+    this.model.add(this.heart);
+    this.joy = 0;
+    this.model.userData.pet = this;
+  }
+
+  // 被輕點：冒愛心，白天的話馬上飛一圈
+  react(mode) {
+    this.joy = 1;
+    if (this.state === 'perch' && mode === 'active') this.nextFlight = 0.6;
   }
 
   planRoute() {
@@ -166,6 +229,16 @@ class Bird {
   }
 
   update(dt, t, mode) {
+    this._update(dt, t, mode);
+    if (this.joy > 0) {
+      this.joy = Math.max(0, this.joy - dt / 1.4);
+      this.heart.visible = this.joy > 0;
+      this.heart.position.set(0, 0.2 + (1 - this.joy) * 0.25, 0);
+      this.heart.material.opacity = Math.min(1, this.joy * 2);
+    }
+  }
+
+  _update(dt, t, mode) {
     this.model.visible = mode !== 'shelter';
     if (mode === 'shelter') { this.state = 'perch'; this.model.position.copy(this.cfg.perch); return; }
 
