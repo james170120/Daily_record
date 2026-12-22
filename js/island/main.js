@@ -21,7 +21,7 @@ import { pushSupport, pushIsOn, enablePush, disablePush } from './push.js';
 import { initThumbs, getThumb } from './thumbs.js';
 import { createHoliday, holidayOf, HOLIDAY_TIP } from './holiday.js';
 import {
-  WATER_GOAL_ML, WATER_HALF_ML, waterMlOf, waterTimeline, fmtDays, stepsOf, journeyInfo, JOURNEY,
+  WATER_GOAL_ML, WATER_HALF_ML, waterMlOf, waterTimeline, fmtDays, stepsOf, journeyInfo, JOURNEY, JOURNEY_KM,
   milestoneList, recapWeekStart, weeklyRecap
 } from './extras.js';
 
@@ -128,9 +128,9 @@ function spawnCloud(x, y, z, scale) {
   clouds.push({ mesh: g, baseX: x, speed: 0.12 + Math.random() * 0.1, range: 1.5 });
 }
 spawnCloud(-5.2, 3.2, -5.5, 1.15);
-spawnCloud(9.5, 5.4, -17, 1.35);
-spawnCloud(15.8, 2.8, -5.8, 1.05);
-spawnCloud(-17, 4.4, -13, 1.2);
+spawnCloud(6, 6.2, -25, 1.35);
+spawnCloud(20.5, 3.4, -3.5, 1.05);   // 讓開往獎盃島的橋
+spawnCloud(-22, 5.2, -25, 1.2);   // 讓開環島小島
 
 // ==========================================
 // 4. 鏡頭與島嶼視角
@@ -571,6 +571,8 @@ async function unlockIsland(island, announce) {
     announce_(island.cfg.icon, `解鎖新島嶼：${island.cfg.name}！`,
       island.cfg.kind === 'pet'
         ? '連續記錄滿 7 天，小柴犬搬到寵物島了！\n點上方的「🏡 寵物秘境」去看看牠。'
+        : island.cfg.kind === 'trophy'
+        ? '走完台灣一圈的大獎盃，放在這座島上了！'
         : '前一座花島已經開滿了花，浮石橋長出來了！\n之後的今日之花會種到這座新島上。');
   }
   wake();
@@ -1140,19 +1142,63 @@ function announceMilestones() {
   Object.values(top).forEach(m => announce_('🏅', `紀念時刻：${m.title}！`,
     `${m.emoji} ${MILESTONE_CHEER[m.group]}\n\n這枚紀念章已經放進「📖 圖鑑」的「🏅 紀念」頁。`));
 }
+// 👣 走路環島（從高雄出發）：新的一站跳通知；走完一圈打開獎盃島
+// 舊版從台北出發的進度記在 island_journey_seen，改從高雄出發後換新的記號，重新算一次
+const JOURNEY_SEEN = 'island_journey2_seen';
+function updateJourney() {
+  if (!allRecords()) return;
+  ctx.journey = journeyInfo(allRecords());
+  world.byId.taiwan?.journeyMap?.setProgress(ctx.journey);
+  wake();
+}
 function announceJourney() {
   if (!allRecords()) return;
-  const j = journeyInfo(allRecords());
-  const seen = seenSet('island_journey_seen');
+  updateJourney();
+  const j = ctx.journey;
+  const seen = seenSet(JOURNEY_SEEN);
   const fresh = j.reached.filter(x => x.km > 0 && !seen.has(x.name));
-  if (!fresh.length) return;
-  fresh.forEach(x => seen.add(x.name));
-  saveSeen('island_journey_seen', seen);
-  const last = fresh[fresh.length - 1];
-  announce_(last.emoji, `走路環島：到達${last.name}！`,
-    `累計走了 ${j.steps.toLocaleString()} 步，大約 ${j.km.toFixed(1)} 公里。\n${last.note}` +
-    (j.next ? `\n\n下一站：${j.next.emoji} ${j.next.name}，還有 ${(j.next.km - j.km).toFixed(1)} 公里 👣` : ''));
+  if (fresh.length) {
+    fresh.forEach(x => seen.add(x.name));
+    saveSeen(JOURNEY_SEEN, seen);
+    const last = fresh[fresh.length - 1];
+    if (last.km === JOURNEY_KM) {
+      announce_('🏆', '走路環島成功！送您一座大獎盃！',
+        `走完台灣一整圈 ${JOURNEY_KM} 公里，太了不起了！\n累計走了 ${j.steps.toLocaleString()} 步。\n\n` +
+        '🎁 新的「🏆 獎盃島」長出來了，獎盃會永遠放在那裡。\n點上方的「🏆 獎盃島」去看看！');
+    } else {
+      announce_(last.emoji, `走路環島：到達${last.name}！`,
+        `從高雄出發，累計走了 ${j.steps.toLocaleString()} 步，大約 ${j.km.toFixed(1)} 公里。\n${last.note}` +
+        (j.next ? `\n\n下一站：${j.next.emoji} ${j.next.name}，還有 ${(j.next.km - j.km).toFixed(1)} 公里 👣` : '') +
+        '\n\n到「👣 環島小島」看看您走到哪裡了！');
+    }
+  }
+  checkTrophy();
 }
+// 🏆 獎盃島：環島走完一圈（展示模式直接打開）
+function checkTrophy() {
+  const isl = world.byId.trophy;
+  if (!isl || isl.unlocked || !(DEMO || ctx.journey?.done)) return;
+  unlockIsland(isl, false).catch(showLoadError);
+}
+function journeyText() {
+  const j = ctx.journey || journeyInfo(allRecords() || {});
+  const lines = [
+    `從高雄出發，往南經過墾丁，再沿著東海岸往北，最後從西海岸回到高雄，一圈大約 ${JOURNEY_KM} 公里。`,
+    '',
+    `👣 累計 ${j.steps.toLocaleString()} 步，大約 ${j.km.toFixed(1)} 公里`
+  ];
+  if (j.done) lines.push(`🏆 已經環島成功${j.lap > 1 ? `，正在走第 ${j.lap} 圈` : ''}！`);
+  if (j.at && j.at.km > 0 && !j.done) lines.push(`📍 現在走到：${j.at.emoji} ${j.at.name}`);
+  if (j.next) lines.push(`🏁 下一站：${j.next.emoji} ${j.next.name}，還有 ${(j.next.km - j.km).toFixed(1)} 公里`);
+  lines.push('', '地圖上橘色的點是走過的路，金色的站牌是到過的地方。', '');
+  JOURNEY.filter(x => x.km > 0).forEach(x => {
+    const d = j.dates[x.name];
+    lines.push(`${d ? '✅' : '⬜'} ${x.emoji} ${x.name}（${x.km} 公里）${d ? '　' + d.slice(5).replace('-', '/') : ''}`);
+  });
+  lines.push('', '（一步大約 50 公分，每天的步數都會算進來）');
+  return lines.join('\n');
+}
+function openJourneyModal() { openModal('👣', '走路環島', journeyText()); }
 function letterText(m) {
   return `${m.content}\n\n—— ${m.period || '家人'}　${prettyDate(String(m.date).slice(0, 10))}`;
 }
@@ -1352,11 +1398,15 @@ function showInfo(hit) {
     openModal(f.file, (f.meta?.hue ? '稀有色・' : '') + flowerName(f.file) + (f.meta?.tier.halo ? ' ✨' : ''), bloomCardText(f));
   } else if (hit.kind === 'gallery') {
     openGallery();
+  } else if (hit.kind === 'object' && hit.data.openJourney) {
+    openJourneyModal();
   } else if (hit.kind === 'object') {
     const d = hit.data;
     openModal(d.thumbKey ? getThumb(d.thumbKey) : d.icon, d.title, d.desc);
   } else if (hit.kind === 'island' && !hit.island.unlocked) {
-    openModal('🔒', `${hit.island.cfg.name}（尚未解鎖）`, hit.island.cfg.lockHint || '繼續記錄就會解鎖！');
+    const j = hit.island.id === 'trophy' && ctx.journey;
+    openModal('🔒', `${hit.island.cfg.name}（尚未解鎖）`, (hit.island.cfg.lockHint || '繼續記錄就會解鎖！') +
+      (j ? `\n\n👣 目前走了 ${j.km.toFixed(1)} 公里，還差 ${(JOURNEY_KM - j.km).toFixed(1)} 公里` : ''));
   }
 }
 
@@ -1368,6 +1418,7 @@ function handleTap(hit) {
   if (isl && !isl.unlocked) { setTip(`🔒 ${isl.cfg.name}還沒解鎖，長按看看怎麼解鎖`); return; }
   if (isl && isl.id !== currentView) { flyToView(isl.id); return; }
   if (hit.kind === 'object' && hit.data.forceRefresh && treeTapped()) return;
+  if (hit.kind === 'object' && hit.data.openJourney) { openJourneyModal(); return; }
   if (hit.kind === 'object' && hit.data.pet) {
     hit.data.pet.react(petMode({ forceNight: isNight, raining: isRaining }));
     setTip(`💕 ${hit.data.title}好開心！手指按住 1 秒可以看介紹`);
@@ -1485,6 +1536,7 @@ function updateWorld(t) {
     // 第二層細節：裝飾品、寵物、魚只畫「正在看的島」和很近的島
     const showDetail = isl.id === currentView || dist < DETAIL_DIST;
     isl.detailGroup.visible = showDetail;
+    if (isl.tick) isl.tick(t, frameDt);   // 環島小人走路、獎盃轉圈
 
     if (showDetail) isl.bugs.forEach(b => {
       b.angle += 0.015 * b.speed;
@@ -1658,6 +1710,7 @@ async function start() {
     ctx.waterDays = countWaterDays();
     ctx.fishUnlocked = computeFishUnlocked();
     ctx.decorUnlocked = computeDecorUnlocked();
+    if (allRecords()) ctx.journey = journeyInfo(allRecords());
     for (const isl of world.islands) if (isl.content) await isl.applyDecor(ctx.decorUnlocked, isNight);
     if (ctx.petUnlocks.shiba) await unlockIsland(world.byId.pet, true);
     announceLetters();

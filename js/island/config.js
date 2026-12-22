@@ -86,6 +86,35 @@ export const ISLANDS = [
     content: 'flowerMeadow',
     unlocked: false,
     lockHint: '主花島種滿花之後，就會長出浮石橋通到這裡'
+  },
+  {
+    id: 'taiwan',
+    name: '環島小島',
+    icon: '👣',
+    kind: 'journey',
+    pos: [-14.5, 0.4, -16.0],
+    radius: 4.4,
+    segments: 16,
+    grass: 0x5dade2,   // 島面是大海，台灣地圖浮在上面
+    dirt: 0xd9b27c,
+    bob: { speed: 0.97, phase: 5.1 },
+    content: 'taiwanIsland',
+    unlocked: true
+  },
+  {
+    id: 'trophy',
+    name: '獎盃島',
+    icon: '🏆',
+    kind: 'trophy',
+    pos: [15.0, 1.0, -13.0],
+    radius: 3.0,
+    segments: 12,
+    grass: 0x9bd77a,
+    dirt: 0x8d6e63,
+    bob: { speed: 1.15, phase: 0.8 },
+    content: 'trophyIsland',
+    unlocked: false,   // 走路環島走完一圈時打開，見 main.js 的 checkTrophy
+    lockHint: '走路環島走完台灣一圈（960 公里），就會送您一座永久的大獎盃，放在這座島上！'
   }
 ];
 
@@ -94,7 +123,9 @@ export const BRIDGES = [
   { from: 'main', to: 'pet', stones: 5 },
   { from: 'main', to: 'pond', stones: 5 },
   { from: 'pond', to: 'museum', stones: 5 },
-  { from: 'main', to: 'rainbow-1', stones: 5 }
+  { from: 'main', to: 'rainbow-1', stones: 5 },
+  { from: 'museum', to: 'taiwan', stones: 5 },
+  { from: 'pet', to: 'trophy', stones: 5 }
 ];
 
 // 畫質設定：省電模式給舊 iPhone 用

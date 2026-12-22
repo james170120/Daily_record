@@ -89,7 +89,9 @@ export const GALLERY_TABS = [
         const km = s.journey ? s.journey.km : 0;
         return {
           name: `環島・${j.name}`, emoji: j.emoji, unlocked: km >= j.km, showName: true,
-          desc: `👣 走路環島走到${j.name}了！\n${j.note}\n\n目前累計 ${km.toFixed(1)} 公里（${(s.journey?.steps || 0).toLocaleString()} 步）`,
+          desc: `👣 從高雄出發，走路環島走到${j.name}了！\n${j.note}` +
+            (s.journey?.dates?.[j.name] ? `\n\n🗓️ 到達的日子：${s.journey.dates[j.name].replace(/-/g, ' / ')}` : '') +
+            `\n目前累計 ${km.toFixed(1)} 公里（${(s.journey?.steps || 0).toLocaleString()} 步）`,
           tip: '', sub: `${j.km} 公里`,
           lockText: `累計走 ${j.km} 公里（一步算 50 公分）\n目前 ${km.toFixed(1)} 公里，還差 ${(j.km - km).toFixed(1)} 公里 👣`
         };

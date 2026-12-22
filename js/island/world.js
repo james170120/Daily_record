@@ -16,6 +16,7 @@ import { createPond } from './pond.js';
 import { makeButterfly, makeBee } from './critters.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FlowerPatch, FLOWER_FILES, loadFlowerAtlas } from './flowers.js';
+import { createTaiwanMap, createTrophy, createSparkles, textSprite } from './journey-island.js';
 
 // ------------------------------------------
 // 模型快取：同一個 .glb 只下載、解析一次
@@ -676,6 +677,77 @@ const CONTENT_BUILDERS = {
 
     plantWildFlowers(island, content, atlas);
     addFireflies(island, content, 12, 2.8);
+  },
+
+  // 👣 環島小島：島面是大海，上面一座卡通台灣，路線從高雄出發繞一圈
+  async taiwanIsland(island, content, ctx) {
+    const map = createTaiwanMap(GRASS_TOP_Y);
+    content.add(map.group);
+    const open = { icon: '👣', title: '走路環島', openJourney: true };
+    map.interactive.forEach(o => { o.userData = open; island.interactables.push(o); });
+    map.setProgress(ctx.journey);
+    island.journeyMap = map;
+    island.tick = (t) => map.tick(t);
+  },
+
+  // 🏆 獎盃島：走完環島一圈的永久紀念
+  async trophyIsland(island, content, ctx) {
+    const atlas = await loadFlowerAtlas();
+    // 大理石台座（兩層）
+    const ped = new THREE.Mesh(
+      mergeGeometries([
+        new THREE.CylinderGeometry(0.95, 1.05, 0.28, 10).translate(0, 0.14, 0),
+        new THREE.CylinderGeometry(0.72, 0.8, 0.32, 10).translate(0, 0.44, 0)
+      ]),
+      new THREE.MeshStandardMaterial({ color: 0xf4f1ea, flatShading: true, roughness: 0.6 }));
+    ped.position.set(0, GRASS_TOP_Y, 0);
+    ped.castShadow = ped.receiveShadow = true;
+    content.add(ped);
+    const cup = createTrophy();
+    cup.position.set(0, GRASS_TOP_Y + 0.6, 0);
+    content.add(cup);
+    island.occupied.push({ x: 0, z: 0, r: 1.4 });
+
+    // 看板：環島成功
+    const plaque = textSprite(g => {
+      g.fillStyle = 'rgba(255,255,255,0.95)';
+      g.beginPath(); g.roundRect(8, 8, 496, 144, 40); g.fill();
+      g.strokeStyle = '#f1c40f'; g.lineWidth = 10; g.stroke();
+      g.fillStyle = '#2c3e50';
+      g.font = 'bold 62px "Noto Sans TC", sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('🏆 環島成功', 256, 84);
+    }, 512, 160, 0.6);
+    plaque.redraw();
+    plaque.position.set(0, GRASS_TOP_Y + 3.0, 0);
+    content.add(plaque);
+
+    const sparkles = createSparkles(26, 1.1, 2.2);
+    sparkles.position.set(0, GRASS_TOP_Y, 0);
+    island.detailGroup.add(sparkles);
+    const glow = glowSprite('#ffd54f', 3.2);
+    glow.position.set(0, GRASS_TOP_Y + 1.5, 0);
+    glow.visible = !!ctx.isNight;
+    content.add(glow);
+    island.glows.push(glow);
+
+    const j = ctx.journey;
+    const info = {
+      icon: '🏆', title: '環島紀念獎盃',
+      desc: '走路走完台灣一整圈的紀念獎盃！\n\n' +
+        (j && j.doneDate ? `🗓️ 完成的日子：${j.doneDate.replace(/-/g, ' / ')}\n` : '') +
+        `👣 一圈 960 公里，大約 192 萬步\n\n這座獎盃會永遠留在花園裡 ✨\n繼續走，可以再繞第二圈喔！`
+    };
+    cup.userData = info; ped.userData = info; plaque.userData = info;
+    island.interactables.push(cup, ped, plaque);
+
+    // 不放樹：全景時繪製次數已經接近上限，這座島只留獎盃和野花
+    plantWildFlowers(island, content, atlas);
+    addFireflies(island, content, 10, 2.4);
+    island.tick = (t) => {
+      cup.rotation.y = t * 0.5;
+      if (island.detailGroup.visible) sparkles.tick(t);
+    };
   },
 
   async flowerMeadow(island, content, ctx) {

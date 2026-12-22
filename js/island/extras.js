@@ -27,31 +27,53 @@ export function stepsOf(recs) {
   return s.length ? Math.max(...s) : 0;
 }
 export const STEP_METERS = 0.5;   // 長輩一步大約 50 公分
-// 走路環島：順時針繞台灣一圈（公里數是大約的路程）
+// 走路環島：從高雄出發，往南經墾丁、東海岸往北、再從西海岸回到高雄（公里數是大約的路程）
+// ll = [經度, 緯度]，環島小島的地圖用來擺站牌和小人
 export const JOURNEY = [
-  { km: 0, name: '台北', emoji: '🏙️', note: '從家裡出發囉！' },
-  { km: 45, name: '桃園', emoji: '✈️', note: '飛機起起落落的地方。' },
-  { km: 75, name: '新竹', emoji: '🌬️', note: '風好大的風城，記得帶件外套。' },
-  { km: 115, name: '苗栗', emoji: '🍓', note: '大湖的草莓正好吃。' },
-  { km: 170, name: '台中', emoji: '🧋', note: '珍珠奶茶的故鄉。' },
-  { km: 190, name: '彰化', emoji: '🗿', note: '八卦山大佛在跟您揮手。' },
-  { km: 230, name: '雲林', emoji: '🥜', note: '花生又香又脆。' },
-  { km: 260, name: '嘉義', emoji: '🌲', note: '阿里山的日出好美。' },
-  { km: 320, name: '台南', emoji: '🏯', note: '古蹟和小吃，慢慢逛。' },
-  { km: 365, name: '高雄', emoji: '⛴️', note: '港邊吹吹海風。' },
-  { km: 390, name: '屏東', emoji: '🥭', note: '芒果和蓮霧的家鄉。' },
-  { km: 470, name: '墾丁', emoji: '🏖️', note: '台灣最南端，看見大海了！' },
-  { km: 590, name: '台東', emoji: '🎈', note: '熱氣球飛上天。' },
-  { km: 760, name: '花蓮', emoji: '⛰️', note: '太魯閣的山好壯觀。' },
-  { km: 880, name: '宜蘭', emoji: '♨️', note: '泡個溫泉，休息一下。' },
-  { km: 960, name: '環島成功', emoji: '🏆', note: '走完台灣一整圈，太了不起了！' }
+  { km: 0,   name: '高雄', emoji: '⛴️', note: '從高雄港出發囉！', ll: [120.30, 22.63] },
+  { km: 25,  name: '屏東', emoji: '🥭', note: '芒果和蓮霧的家鄉。', ll: [120.49, 22.67] },
+  { km: 105, name: '墾丁', emoji: '🏖️', note: '台灣最南端，看見大海了！', ll: [120.80, 21.97] },
+  { km: 225, name: '台東', emoji: '🎈', note: '熱氣球飛上天。', ll: [121.14, 22.76] },
+  { km: 395, name: '花蓮', emoji: '⛰️', note: '太魯閣的山好壯觀。', ll: [121.60, 23.98] },
+  { km: 510, name: '宜蘭', emoji: '♨️', note: '泡個溫泉，休息一下。', ll: [121.75, 24.75] },
+  { km: 570, name: '台北', emoji: '🏙️', note: '台北 101 好高喔！', ll: [121.52, 25.04] },
+  { km: 615, name: '桃園', emoji: '✈️', note: '飛機起起落落的地方。', ll: [121.30, 24.99] },
+  { km: 655, name: '新竹', emoji: '🌬️', note: '風好大的風城，記得帶件外套。', ll: [120.97, 24.80] },
+  { km: 695, name: '苗栗', emoji: '🍓', note: '大湖的草莓正好吃。', ll: [120.82, 24.56] },
+  { km: 750, name: '台中', emoji: '🧋', note: '珍珠奶茶的故鄉。', ll: [120.68, 24.15] },
+  { km: 770, name: '彰化', emoji: '🗿', note: '八卦山大佛在跟您揮手。', ll: [120.54, 24.08] },
+  { km: 810, name: '雲林', emoji: '🥜', note: '花生又香又脆。', ll: [120.43, 23.70] },
+  { km: 840, name: '嘉義', emoji: '🌲', note: '阿里山的日出好美。', ll: [120.45, 23.48] },
+  { km: 900, name: '台南', emoji: '🏯', note: '古蹟和小吃，慢慢逛。', ll: [120.20, 22.99] },
+  { km: 960, name: '環島成功', emoji: '🏆', note: '回到高雄，走完台灣一整圈，太了不起了！', ll: [120.30, 22.63] }
 ];
+export const JOURNEY_KM = JOURNEY[JOURNEY.length - 1].km;
+// 走到第幾公里 → 地圖上的 [經度, 緯度]（兩站之間直線內插）
+export function journeyPoint(lapKm) {
+  for (let i = 1; i < JOURNEY.length; i++) {
+    const a = JOURNEY[i - 1], b = JOURNEY[i];
+    if (lapKm <= b.km) {
+      const u = (lapKm - a.km) / (b.km - a.km);
+      return [a.ll[0] + (b.ll[0] - a.ll[0]) * u, a.ll[1] + (b.ll[1] - a.ll[1]) * u];
+    }
+  }
+  return JOURNEY[0].ll;
+}
 export function journeyInfo(recordsByDate) {
-  const steps = Object.values(recordsByDate || {}).reduce((s, recs) => s + stepsOf(recs), 0);
+  let steps = 0;
+  const dates = {};   // 每一站是哪一天走到的
+  Object.keys(recordsByDate || {}).sort().forEach(date => {
+    steps += stepsOf(recordsByDate[date]);
+    const km = steps * STEP_METERS / 1000;
+    JOURNEY.forEach(j => { if (j.km > 0 && km >= j.km && !dates[j.name]) dates[j.name] = date; });
+  });
   const km = steps * STEP_METERS / 1000;
   const reached = JOURNEY.filter(j => km >= j.km);
   const next = JOURNEY.find(j => km < j.km) || null;
-  return { steps, km, reached, at: reached[reached.length - 1], next };
+  const done = km >= JOURNEY_KM;
+  const lap = Math.floor(km / JOURNEY_KM) + 1;          // 第幾圈（走完一圈之後可以繼續走）
+  const lapKm = km - (lap - 1) * JOURNEY_KM;
+  return { steps, km, reached, at: reached[reached.length - 1], next, dates, done, doneDate: dates['環島成功'] || null, lap, lapKm };
 }
 
 // ---------- 🏅 紀念時刻 ----------
