@@ -87,7 +87,7 @@ export function journeyInfo(recordsByDate) {
   Object.keys(recordsByDate || {}).sort().forEach(date => {
     steps += stepsOf(recordsByDate[date]);
     const km = steps * STEP_METERS / 1000;
-    JOURNEY.forEach(j => { if (j.km > 0 && km >= j.km && !dates[j.name]) dates[j.name] = date; });
+    JOURNEY.forEach(j => { if ((j.km > 0 ? km >= j.km : steps > 0) && !dates[j.name]) dates[j.name] = date; });
   });
   const km = steps * STEP_METERS / 1000;
   const reached = JOURNEY.filter(j => km >= j.km);

@@ -1186,29 +1186,48 @@ function checkTrophy() {
   if (!isl || isl.unlocked || !(DEMO || ctx.journey?.done)) return;
   unlockIsland(isl, false).catch(showLoadError);
 }
-function journeyText() {
+function journeyTextParts() {
   const j = ctx.journey || journeyInfo(allRecords() || {});
-  const lines = [
+  const intro = [
     `從高雄出發，往南經過墾丁，再沿著東海岸往北，最後從西海岸回到高雄，一圈大約 ${JOURNEY_KM} 公里。`,
     '',
     `👣 累計 ${j.steps.toLocaleString()} 步，大約 ${j.km.toFixed(1)} 公里`
   ];
-  if (j.done) lines.push(`🏆 已經環島成功${j.lap > 1 ? `，正在走第 ${j.lap} 圈` : ''}！`);
-  if (j.at && j.at.km > 0 && !j.done) lines.push(`📍 目前位置：${journeyTown(j.lapKm)}（已過 ${j.at.emoji} ${j.at.name}）`);
+  if (j.done) intro.push(`🏆 已經環島成功${j.lap > 1 ? `，正在走第 ${j.lap} 圈` : ''}！`);
+  if (j.at && j.at.km > 0 && !j.done) intro.push(`📍 目前位置：${journeyTown(j.lapKm)}（已過 ${j.at.emoji} ${j.at.name}）`);
   if (j.next) {
     const segStart = j.at ? j.at.km : 0;
     const segPct = Math.min(100, Math.max(0, Math.round((j.lapKm - segStart) / (j.next.km - segStart) * 100)));
-    lines.push(`🏁 下一站：${j.next.emoji} ${j.next.name}（這段已走 ${segPct}%，還差 ${(j.next.km - j.km).toFixed(1)} 公里）`);
+    intro.push(`🏁 下一站：${j.next.emoji} ${j.next.name}（這段已走 ${segPct}%，還差 ${(j.next.km - j.km).toFixed(1)} 公里）`);
   }
-  lines.push('', '地圖上橘色的點是走過的路，金色的站牌是到過的地方。', '');
-  JOURNEY.filter(x => x.km > 0).forEach(x => {
-    const d = j.dates[x.name];
-    lines.push(`${d ? '✅' : '⬜'} ${x.emoji} ${x.name}（${x.km} 公里）${d ? '　' + d.slice(5).replace('-', '/') : ''}`);
-  });
-  lines.push('', '（一步大約 50 公分，每天的步數都會算進來）');
-  return lines.join('\n');
+  intro.push('', '地圖上橘色的點是走過的路，金色的站牌是到過的地方。', '');
+  const rows = JOURNEY.map(x => ({
+    label: `${j.dates[x.name] ? '✅' : '⬜'} ${x.emoji} ${x.km === 0 ? '出發地：' : ''}${x.name}（${x.km} 公里）`,
+    date: j.dates[x.name] || ''
+  }));
+  return { intro: intro.join('\n'), rows, outro: '\n（一步大約 50 公分，每天的步數都會算進來）' };
 }
-function openJourneyModal() { openModal('👣', '走路環島', journeyText()); }
+function openJourneyModal() {
+  const { intro, rows, outro } = journeyTextParts();
+  openModal('👣', '走路環島', '');
+  const descEl = document.getElementById('modal-desc');
+  descEl.textContent = '';
+  descEl.appendChild(document.createTextNode(intro + '\n'));
+  rows.forEach((r, idx) => {
+    if (idx > 0) descEl.appendChild(document.createTextNode('\n'));
+    descEl.appendChild(document.createTextNode(r.label));
+    if (r.date) {
+      descEl.appendChild(document.createTextNode('　'));
+      const [yr, mo, dy] = r.date.split('-');
+      const yrSpan = document.createElement('span');
+      yrSpan.className = 'j-yr ' + (Number(yr) >= 2027 ? 'y2027' : 'y2026');
+      yrSpan.textContent = yr + '.';
+      descEl.appendChild(yrSpan);
+      descEl.appendChild(document.createTextNode(`${mo}.${dy}`));
+    }
+  });
+  descEl.appendChild(document.createTextNode(outro));
+}
 function letterText(m) {
   return `${m.content}\n\n—— ${m.period || '家人'}　${prettyDate(String(m.date).slice(0, 10))}`;
 }
