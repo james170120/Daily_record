@@ -26,6 +26,44 @@
     /* 上方：島嶼按鈕，一排 3 個（6 個剛好兩行） */
     #view-row { display: grid; grid-template-columns: repeat(3, 1fr); }
     #view-row .hud-btn { padding: 8px 4px; font-size: min(0.9rem, 3.7vw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* 🌡️ 氣溫提醒（低於 20 / 15 / 10 度分三級加強，放在下方按鈕列上方） */
+    .temp-alert {
+      pointer-events: auto; align-self: flex-start;
+      display: inline-flex; align-items: center; gap: 8px;
+      max-width: 100%; border-radius: 18px; padding: 8px 14px;
+      font-family: inherit; font-weight: 700; text-align: left; cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+      transition: transform 0.12s;
+    }
+    .temp-alert:active { transform: scale(0.97); }
+    .temp-alert .temp-icon { font-size: 1.25rem; line-height: 1; flex-shrink: 0; }
+    .temp-alert .temp-text { line-height: 1.35; }
+    .temp-alert.level-1 {
+      background: rgba(240, 249, 255, 0.96); color: #1b4f72;
+      border: 1.5px solid #5dade2; font-size: 0.92rem;
+    }
+    .temp-alert.level-2 {
+      background: #fff3e0; color: #9c3d00;
+      border: 2.5px solid #e67e22; font-size: 1rem; padding: 10px 16px;
+      box-shadow: 0 4px 14px rgba(230, 126, 34, 0.35);
+    }
+    .temp-alert.level-2 .temp-icon { font-size: 1.45rem; animation: temp-pulse 1.8s ease-in-out infinite; }
+    .temp-alert.level-3 {
+      align-self: stretch; justify-content: center;
+      background: #c0392b; color: #fff;
+      border: 3px solid #ffd166; font-size: 1.08rem; padding: 12px 16px;
+      box-shadow: 0 6px 18px rgba(192, 57, 43, 0.45);
+      animation: temp-alert-breathe 1.6s ease-in-out infinite;
+    }
+    .temp-alert.level-3 .temp-icon { font-size: 1.65rem; animation: temp-pulse 1s ease-in-out infinite; }
+    @keyframes temp-pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.18); }
+    }
+    @keyframes temp-alert-breathe {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.018); }
+    }
     /* 畫面下方：按鈕（靠左）在上、提示字在最下面
        提示字墊在底下，按鈕離 iPhone 底部的滑動區遠一點，比較不會誤觸回主畫面 */
     .hud-dock {
@@ -271,8 +309,9 @@
     <div class="hud-row" id="view-row"></div>
   </div>
 
-  <!-- 畫面下方：📝 記錄、📅 月曆、🔔 提醒、⚡ 省電（靠左），最下面是提示字 -->
+  <!-- 畫面下方：氣溫提醒、今日進度、📝 記錄、📅 月曆、🔔 提醒、⚡ 省電（靠左），最下面是提示字 -->
   <div class="hud-dock">
+  <button class="temp-alert" id="temp-alert" style="display:none" type="button"></button>
   <div class="hud-today" id="today-chip" style="display:none"></div>
   <div class="hud-actions">
       <button class="hud-btn hud-record" id="btn-rec">📝 記錄</button>

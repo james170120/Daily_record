@@ -20,6 +20,7 @@ import { createHistoryPanel } from './history-panel.js';
 import { pushSupport, pushIsOn, enablePush, disablePush } from './push.js';
 import { initThumbs, getThumb } from './thumbs.js';
 import { createHoliday, holidayOf, HOLIDAY_TIP } from './holiday.js';
+import { createTempAlert } from './temp-alert.js';
 import {
   WATER_GOAL_ML, WATER_HALF_ML, waterMlOf, waterTimeline, fmtDays, stepsOf, journeyInfo, JOURNEY, JOURNEY_KM,
   milestoneList, recapWeekStart, weeklyRecap
@@ -402,8 +403,12 @@ async function checkWeather() {
     console.warn('無法取得天氣資料，維持原本的天氣', e);
   }
 }
+const tempAlert = createTempAlert({ openModal });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && Date.now() - lastWeatherCheck > 30 * 60 * 1000) checkWeather();
+  if (!document.hidden && Date.now() - lastWeatherCheck > 30 * 60 * 1000) {
+    checkWeather();
+    tempAlert.checkTemperature();
+  }
 });
 
 // ==========================================
@@ -1730,6 +1735,7 @@ async function start() {
     if (holiday) setTip(HOLIDAY_TIP[holiday.kind]);
     startQuotes();   // 之後每 15 秒換一句暖心小語
     checkWeather();  // 接上真實天氣（下雨提示會先顯示 8 秒）
+    tempAlert.checkTemperature();  // 仁武／高雄低溫提醒（低於 20 / 15 / 10 度）
     for (const isl of world.islands) if (isl.unlocked) await isl.ensureContent(ctx);
     for (const b of world.bridges) await b.build(interactables);
     setNight(isNight);
