@@ -1202,7 +1202,7 @@ function journeyTextParts() {
   }
   intro.push('', '地圖上橘色的點是走過的路，金色的站牌是到過的地方。', '');
   const rows = JOURNEY.map(x => ({
-    label: `${j.dates[x.name] ? '✅' : '⬜'} ${x.emoji} ${x.km === 0 ? '出發地：' : ''}${x.name}（${x.km} 公里）`,
+    label: `${j.dates[x.name] ? '✅' : '⬜'} ${x.emoji} ${x.km === 0 ? '出發地:' + x.name : `${x.name}(${x.km}公里)`}`,
     date: j.dates[x.name] || ''
   }));
   return { intro: intro.join('\n'), rows, outro: '\n（一步大約 50 公分，每天的步數都會算進來）' };
@@ -1213,18 +1213,24 @@ function openJourneyModal() {
   const descEl = document.getElementById('modal-desc');
   descEl.textContent = '';
   descEl.appendChild(document.createTextNode(intro + '\n'));
-  rows.forEach((r, idx) => {
-    if (idx > 0) descEl.appendChild(document.createTextNode('\n'));
-    descEl.appendChild(document.createTextNode(r.label));
+  rows.forEach(r => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'j-row';
+    const labelEl = document.createElement('span');
+    labelEl.textContent = r.label;
+    rowEl.appendChild(labelEl);
     if (r.date) {
-      descEl.appendChild(document.createTextNode('　'));
-      const [yr, mo, dy] = r.date.split('-');
+      const dateEl = document.createElement('span');
+      dateEl.className = 'j-date';
+      const [yr, mo = '', dy = ''] = r.date.split('-');
       const yrSpan = document.createElement('span');
       yrSpan.className = 'j-yr ' + (Number(yr) >= 2027 ? 'y2027' : 'y2026');
       yrSpan.textContent = yr + '.';
-      descEl.appendChild(yrSpan);
-      descEl.appendChild(document.createTextNode(`${mo}.${dy}`));
+      dateEl.appendChild(yrSpan);
+      dateEl.appendChild(document.createTextNode(`${mo.padStart(2, '0')}.${dy.padStart(2, '0')}`));
+      rowEl.appendChild(dateEl);
     }
+    descEl.appendChild(rowEl);
   });
   descEl.appendChild(document.createTextNode(outro));
 }
