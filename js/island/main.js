@@ -19,7 +19,7 @@ import { createRecordPanel, RECORD_TYPES } from './record-panel.js';
 import { createHistoryPanel } from './history-panel.js';
 import { pushSupport, pushIsOn, enablePush, disablePush } from './push.js';
 import { initThumbs, getThumb } from './thumbs.js';
-import { createHoliday, holidayOf, HOLIDAY_TIP } from './holiday.js';
+import { createHoliday, holidayOf, HOLIDAY_TIP, HOLIDAY_GREETING } from './holiday.js';
 import { createTempAlert } from './temp-alert.js';
 import {
   WATER_GOAL_ML, WATER_HALF_ML, waterMlOf, waterTimeline, fmtDays, stepsOf, journeyInfo, JOURNEY, JOURNEY_KM,
@@ -757,9 +757,12 @@ function setModalIcon(icon) {
 }
 let infoBackToGallery = false;   // 從圖鑑點進來的介紹 → 按鈕是「返回圖鑑」
 const modalCloseBtn = document.getElementById('modal-close-btn');
-function openModal(icon, title, desc, fromGallery = false) {
+function openModal(icon, title, desc, fromGallery = false, cardClass = '') {
   infoBackToGallery = fromGallery;
   modalCloseBtn.textContent = fromGallery ? '返回圖鑑' : '返回群島';
+  const card = modal.querySelector('.modal-card');
+  card.classList.remove('holiday-xmas', 'holiday-cny', 'holiday-newyear', 'holiday-bday');
+  if (cardClass) card.classList.add(cardClass);
   setModalIcon(icon);
   document.getElementById('modal-title').textContent = title;
   document.getElementById('modal-desc').textContent = desc;
@@ -1223,6 +1226,20 @@ function announceRecap() {
   if (!force && (progressGet('island_recap_seen') === r.start || r.recorded === 0)) return;
   progressSet('island_recap_seen', r.start);
   announce_('📮', '上週的回顧明信片', r.text);
+}
+function announceHoliday(hk) {
+  const g = HOLIDAY_GREETING[hk];
+  if (!g) return;
+  const force = new URLSearchParams(location.search).has('holiday');
+  const key = `${today.slice(0, 4)}-${hk}`;
+  const seen = seenSet('island_holiday_seen');
+  if (!force && seen.has(key)) return;
+  if (!force) {
+    seen.add(key);
+    saveSeen('island_holiday_seen', seen);
+  }
+  pendingAnnouncements.push(() => openModal(g.icon, g.title, g.desc, false, `holiday-${hk}`));
+  if (!booting && !modal.classList.contains('show')) pendingAnnouncements.shift()();
 }
 
 // 📖 圖鑑：花／寵物／魚／裝飾品（新增分頁見 js/island/gallery.js 的 GALLERY_TABS）
@@ -1732,7 +1749,10 @@ async function start() {
       ? `📴 沒有網路，先顯示上次的花園（${days} 天的花）`
       : days ? `花園已經開了 ${days} 天的花 · 長按花朵 1 秒，看看是哪一天開的`
              : '今天記下第一筆，明天就會開出第一朵今日之花 🌱');
-    if (holiday) setTip(HOLIDAY_TIP[holiday.kind]);
+    if (holiday) {
+      setTip(HOLIDAY_TIP[holiday.kind]);
+      announceHoliday(holiday.kind);
+    }
     startQuotes();   // 之後每 15 秒換一句暖心小語
     checkWeather();  // 接上真實天氣（下雨提示會先顯示 8 秒）
     tempAlert.checkTemperature();  // 仁武／高雄低溫提醒（低於 20 / 15 / 10 度）

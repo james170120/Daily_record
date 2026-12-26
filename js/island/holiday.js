@@ -1,8 +1,10 @@
-// 🎄🏮 節日活動：只在那幾天出現，過了就自動收起來
+// 🎄🏮🎊🎂 節日活動：只在那幾天出現，過了就自動收起來
 //   聖誕節（12/20～12/26）：花園下小雪、守護大樹掛上彩球和星星
+//   元旦（1/1）：飄著紅燈籠＋新年祝福
+//   媽媽生日（2/1）：花瓣星光＋生日祝福
 //   農曆新年（除夕前 2 天～初十）：主花島旁邊飄著紅燈籠，晚上會亮
-// 效能：雪 = 1 個點雲（1 次繪製）；彩球 1 次、燈籠 2 次（InstancedMesh）
-// 測試：網址加 ?holiday=xmas 或 ?holiday=cny
+// 效能：雪／星光 = 1 個點雲（1 次繪製）；彩球 1 次、燈籠 2 次（InstancedMesh）
+// 測試：網址加 ?holiday=xmas、?holiday=newyear、?holiday=bday 或 ?holiday=cny
 import * as THREE from 'three';
 
 // 農曆大年初一（之後幾年先寫好）
@@ -16,8 +18,10 @@ function shift(key, n) {
 
 export function holidayOf(today) {
   const force = new URLSearchParams(location.search).get('holiday');
-  if (force === 'xmas' || force === 'cny') return force;
+  if (force === 'xmas' || force === 'cny' || force === 'newyear' || force === 'bday') return force;
   const md = today.slice(5);
+  if (md === '02-01') return 'bday';
+  if (md === '01-01') return 'newyear';
   if (md >= '12-20' && md <= '12-26') return 'xmas';
   if (CNY.some(d => today >= shift(d, -3) && today <= shift(d, 9))) return 'cny';
   return null;
@@ -25,7 +29,49 @@ export function holidayOf(today) {
 
 export const HOLIDAY_TIP = {
   xmas: '🎄 聖誕快樂！花園下起小雪，大樹也掛上彩球了',
+  newyear: '🎊 元旦快樂！新的一年開始了，祝您身體健康、天天開心',
+  bday: '🎂 媽媽生日快樂！全島的花朵與小動物都祝您健康開心 💐',
   cny: '🧧 新年快樂！主花島旁邊飄著紅燈籠，祝您身體健康、萬事如意'
+};
+
+export const HOLIDAY_GREETING = {
+  xmas: {
+    icon: '🎄',
+    title: '聖誕快樂 · 平安喜樂',
+    desc:
+      '花園下起溫柔的小雪，守護大樹也掛滿彩球囉 ✨\n\n' +
+      '祝您聖誕快樂、天天好心情，\n' +
+      '身體健康、吃好睡飽、平平安安暖暖過冬天！'
+  },
+  newyear: {
+    icon: '🎊',
+    title: '🎊 元旦快樂 · 迎接新的一年 🎊',
+    desc:
+      '新的一年第一天，花園祝您元旦快樂！\n\n' +
+      '💪 祝您身體健康、精神滿滿、吃好睡飽\n' +
+      '🌸 每天都像花園一樣充滿好心情、平安順心！'
+  },
+  bday: {
+    icon: '🎂',
+    title: '🎂 媽媽生日快樂！ 💐',
+    desc:
+      '今天是您最特別的日子，花園裡的花朵都為您綻放 🌸\n\n' +
+      '祝福親愛的媽媽：\n' +
+      '💪 身體健健康康、吃得香、睡得甜\n' +
+      '😊 每天都開開心心、笑口常開\n' +
+      '🏡 平安喜樂、幸福滿滿、福壽綿延！'
+  },
+  cny: {
+    icon: '🧧',
+    title: '🏮 恭賀新禧 · 新年快樂 🏮',
+    desc:
+      '主花島點起喜氣紅燈籠，全島一起向您拜年啦！\n\n' +
+      '祝您新的一年：\n' +
+      '💪 身體健康、龍馬精神、天天有活力\n' +
+      '😊 笑口常開、心情愉快、煩惱通通散\n' +
+      '🏡 闔家平安、福壽雙全、萬事順心如意！\n\n' +
+      '新的一年也一起在花園種滿健康與幸福的花吧 🌺'
+  }
 };
 
 // ---------- ❄️ 雪 ----------
@@ -116,6 +162,43 @@ function makeLanterns(radius, count = 8) {
   };
 }
 
+// ---------- ✨ 生日星光彩屑 ----------
+function makeSparkles(count = 140) {
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const palette = [0xff85a2, 0xffd166, 0xff6b81, 0xf8a5c2, 0xffeaa7].map(c => new THREE.Color(c));
+  const seeds = [];
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 14;
+    pos[i * 3 + 1] = Math.random() * 7;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 14;
+    const c = palette[i % palette.length];
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    seeds.push({ speed: 0.28 + Math.random() * 0.28, phase: Math.random() * 6, x: pos[i * 3] });
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.13, vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false
+  }));
+  pts.frustumCulled = false;
+  return {
+    object: pts,
+    update(dt, t, center) {
+      pts.position.set(center.x, 0, center.z);
+      const a = geo.attributes.position.array;
+      for (let i = 0; i < seeds.length; i++) {
+        const s = seeds[i];
+        a[i * 3 + 1] += s.speed * dt;
+        a[i * 3] = s.x + Math.sin(t * 1.1 + s.phase) * 0.25;
+        if (a[i * 3 + 1] > 7.5) a[i * 3 + 1] = -0.5;
+      }
+      geo.attributes.position.needsUpdate = true;
+    }
+  };
+}
+
 // scene：整個場景；main：主花島（world.byId.main）；tree：守護大樹
 export function createHoliday(kind, { scene, main, tree }) {
   const parts = [];
@@ -128,10 +211,14 @@ export function createHoliday(kind, { scene, main, tree }) {
       tree.parent.add(d.object);
       parts.push(d);
     }
-  } else if (kind === 'cny') {
+  } else if (kind === 'cny' || kind === 'newyear') {
     const l = makeLanterns(main.cfg.radius);
     main.group.add(l.object);
     parts.push(l);
+  } else if (kind === 'bday') {
+    const sp = makeSparkles();
+    scene.add(sp.object);
+    parts.push(sp);
   }
   return {
     kind,
