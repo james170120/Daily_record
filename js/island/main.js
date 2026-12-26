@@ -22,7 +22,7 @@ import { initThumbs, getThumb } from './thumbs.js';
 import { createHoliday, holidayOf, HOLIDAY_TIP, HOLIDAY_GREETING } from './holiday.js';
 import { createTempAlert } from './temp-alert.js';
 import {
-  WATER_GOAL_ML, WATER_HALF_ML, waterMlOf, waterTimeline, fmtDays, stepsOf, journeyInfo, JOURNEY, JOURNEY_KM,
+  WATER_GOAL_ML, WATER_HALF_ML, waterMlOf, waterTimeline, fmtDays, stepsOf, journeyInfo, journeyTown, JOURNEY, JOURNEY_KM,
   milestoneList, recapWeekStart, weeklyRecap
 } from './extras.js';
 
@@ -405,10 +405,8 @@ async function checkWeather() {
 }
 const tempAlert = createTempAlert({ openModal });
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && Date.now() - lastWeatherCheck > 30 * 60 * 1000) {
-    checkWeather();
-    tempAlert.checkTemperature();
-  }
+  if (!document.hidden && Date.now() - lastWeatherCheck > 30 * 60 * 1000) checkWeather();
+  if (!document.hidden) tempAlert.checkIfDue();
 });
 
 // ==========================================
@@ -1196,8 +1194,12 @@ function journeyText() {
     `👣 累計 ${j.steps.toLocaleString()} 步，大約 ${j.km.toFixed(1)} 公里`
   ];
   if (j.done) lines.push(`🏆 已經環島成功${j.lap > 1 ? `，正在走第 ${j.lap} 圈` : ''}！`);
-  if (j.at && j.at.km > 0 && !j.done) lines.push(`📍 現在走到：${j.at.emoji} ${j.at.name}`);
-  if (j.next) lines.push(`🏁 下一站：${j.next.emoji} ${j.next.name}，還有 ${(j.next.km - j.km).toFixed(1)} 公里`);
+  if (j.at && j.at.km > 0 && !j.done) lines.push(`📍 目前位置：${journeyTown(j.lapKm)}（已過 ${j.at.emoji} ${j.at.name}）`);
+  if (j.next) {
+    const segStart = j.at ? j.at.km : 0;
+    const segPct = Math.min(100, Math.max(0, Math.round((j.lapKm - segStart) / (j.next.km - segStart) * 100)));
+    lines.push(`🏁 下一站：${j.next.emoji} ${j.next.name}（這段已走 ${segPct}%，還差 ${(j.next.km - j.km).toFixed(1)} 公里）`);
+  }
   lines.push('', '地圖上橘色的點是走過的路，金色的站牌是到過的地方。', '');
   JOURNEY.filter(x => x.km > 0).forEach(x => {
     const d = j.dates[x.name];
@@ -1755,7 +1757,7 @@ async function start() {
     }
     startQuotes();   // 之後每 15 秒換一句暖心小語
     checkWeather();  // 接上真實天氣（下雨提示會先顯示 8 秒）
-    tempAlert.checkTemperature();  // 仁武／高雄低溫提醒（低於 20 / 15 / 10 度）
+    tempAlert.checkTemperature();  // 高雄每小時氣溫顯示與低溫提醒（低於 20 / 15 / 10 度）
     for (const isl of world.islands) if (isl.unlocked) await isl.ensureContent(ctx);
     for (const b of world.bridges) await b.build(interactables);
     setNight(isNight);

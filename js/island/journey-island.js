@@ -3,7 +3,7 @@
 // 效能：陸地＋沙灘＋山＋101＋燈塔 合成 1 個網格（頂點顏色）；路線點 1 次、站牌 1 次、小人 1 次
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { JOURNEY, journeyPoint } from './extras.js';
+import { JOURNEY, journeyPoint, journeyTown } from './extras.js';
 
 // 台灣外形（經度, 緯度），從富貴角順時針；卡通化，只抓大概的形狀
 const OUTLINE = [
@@ -153,18 +153,18 @@ export function createTaiwanMap(baseY) {
   pins.castShadow = true;
   group.add(pins);
 
-  // 走路的小人＋公里數
+  // 走路的小人＋公里數與城鎮
   const walker = textSprite((g, label) => {
     g.font = '150px serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('🚶‍♀️', 128, 100);
+    g.fillText('🚶‍♀️', 180, 96);
     g.fillStyle = 'rgba(255,255,255,0.95)';
-    g.beginPath(); g.roundRect(18, 192, 220, 58, 28); g.fill();
+    g.beginPath(); g.roundRect(12, 188, 336, 60, 30); g.fill();
     g.strokeStyle = '#ff7f3f'; g.lineWidth = 6; g.stroke();
     g.fillStyle = '#2c3e50';
-    g.font = 'bold 40px "Noto Sans TC", sans-serif';
-    g.fillText(label, 128, 223);
-  }, 256, 256, 1.5);
+    g.font = `bold ${label.length > 9 ? 32 : 36}px "Noto Sans TC", sans-serif`;
+    g.fillText(label, 180, 220);
+  }, 360, 256, 1.5);
   walker.center.set(0.5, -0.12);   // 浮在路線上方一點，不要被站牌擋住
   group.add(walker);
 
@@ -193,7 +193,7 @@ export function createTaiwanMap(baseY) {
       stops.forEach((st, i) => pins.setColorAt(i, (info && (info.done || info.km >= st.km)) ? PIN_DONE : PIN_TODO));
       pins.instanceColor.needsUpdate = true;
       walkerXZ = llToXZ(journeyPoint(lapKm));
-      walker.redraw(`${(info ? info.km : 0).toFixed(0)} 公里`);
+      walker.redraw(`${(info ? info.km : 0).toFixed(0)}公里・${journeyTown(lapKm)}`);
       walker.position.set(walkerXZ[0], routeY, walkerXZ[1]);
     },
     tick(t) {
