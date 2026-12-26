@@ -201,7 +201,19 @@
     .rec-link { flex: 2; color: #2980b9; font-weight: 700; text-decoration: none; font-size: 1rem; }
 
     /* 📅 月曆與紀錄表 */
-    .his-card { max-width: 460px; }
+    .his-card { max-width: 460px; padding-top: 0; }
+    .his-head {
+      position: sticky; top: 0; z-index: 5; background: #fff;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 18px 0 10px; margin: 0 0 10px; border-bottom: 1px solid #eef2f4;
+    }
+    .his-head .rec-title { margin: 0; text-align: left; flex: 1; font-size: 1.25rem; }
+    .his-close {
+      width: 38px; height: 38px; flex-shrink: 0; border: 2px solid #dfe6ea; border-radius: 50%;
+      background: #f7fafb; color: #4a5a68; font-size: 1.15rem; font-weight: 800; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .his-close:active { transform: scale(0.94); background: #eef3f6; }
     .rec-link { border: none; background: none; text-align: left; padding: 0; cursor: pointer; font-family: inherit; }
     .his-nav { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; margin: 4px 0 10px; }
     .his-month { text-align: center; font-weight: 800; font-size: 1.1rem; color: #2c3e50; }

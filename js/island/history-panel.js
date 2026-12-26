@@ -47,7 +47,13 @@ export function createHistoryPanel(opts) {
 
   function header(title) {
     card.innerHTML = '';
-    card.appendChild(el('h3', 'rec-title', title));
+    const head = el('div', 'his-head');
+    const x = el('button', 'his-close', '✕');
+    x.type = 'button';
+    x.setAttribute('aria-label', '關閉');
+    x.addEventListener('click', close);
+    head.append(el('h3', 'rec-title', title), x);
+    card.appendChild(head);
   }
 
   function tabs() {
